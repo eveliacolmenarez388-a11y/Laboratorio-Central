@@ -1,8 +1,10 @@
-const CACHE_NAME = 'reportes-wa-v4';
+const CACHE_NAME = 'reportes-wa-v6';
 const ASSETS = [
   './',
   './index.html',
-  './manifest.json'
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', event => {
