@@ -69,6 +69,10 @@ main { max-width: 600px; margin: 0 auto; padding: 14px; }
 input[type="text"], input[type="time"] { width: 100%; padding: 9px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: .95rem; font-weight: 600; color: var(--text); background: #f8fafc; }
 .malla-item input[type="text"] { background: #fff; padding: 7px 8px; font-size: .9rem; }
 input:focus { outline: none; border-color: var(--accent); background: #fff; }
+input.inp-outlier { border-color: var(--warn) !important; background: var(--warn-bg) !important; color: #78350f; }
+.outlier-box { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+.outlier-alert { display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--warn-bg); border: 1px solid #fcd34d; color: #92400e; border-radius: 7px; padding: 6px 9px; font-size: .78rem; font-weight: 600; }
+.btn-fix { background: var(--warn); color: #fff; border: none; border-radius: 5px; padding: 4px 8px; font-size: .74rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .empty-hint { text-align: center; color: var(--muted); font-size: .88rem; padding: 18px 10px; }
 .preview-box { background: #e7f8ed; border: 1px solid #b7ebc8; border-radius: 10px; padding: 12px; font-family: monospace; font-size: .85rem; white-space: pre-wrap; word-break: break-word; color: #0f2918; line-height: 1.4; min-height: 80px; }
 .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; padding: 10px 14px; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; z-index: 20; }
