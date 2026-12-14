@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#00338d" />
+  <title>Reportes Rápidos WA</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --primary: #00338d;
+      --primary-light: #e8effa;
+      --accent: #005eb8;
+      --whatsapp: #1ebe5d;
+      --whatsapp-dark: #159c4a;
+      --bg: #f3f5f8;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --danger: #dc2626;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      padding-bottom: 90px;
+    }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .header-top h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+    }
+
+    .btn-clear {
+      background: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .template-bar {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .template-bar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .template-tab {
+      background: rgba(255, 255, 255, 0.14);
+      color: #e2e8f0;
+      border: none;
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .template-tab.active {
+      background: #ffffff;
+      color: var(--primary);
+    }
+
+    main {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+      border: 1px solid #e2e8f0;
+    }
+
+    .section-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      color: var(--primary);
+      margin-bottom: 10px;
+      letter-spacing: 0.4px;
+    }
+
+    .pills-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .pill-btn {
+      padding: 10px 0;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .pill-btn.active {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+
+    .punto-card {
+      border-left: 4px solid var(--primary);
+    }
+
+    .punto-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #f1f5f9;
+    }
+
+    .punto-badge {
+      background: var(--primary-light);
+      color: var(--primary);
+      font-weight: 800;
+      font-size: 0.95rem;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .btn-remove {
+      background: none;
+      border: none;
+      color: var(--danger);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 6px;
+    }
+
+    .field-group {
+      margin-bottom: 10px;
+    }
+
+    .field-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .dual-input {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .slash-sep {
+      font-weight: 700;
+      color: var(--muted);
+      font-size: 1.1rem;
+    }
+
+    input[type="text"] {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+      background: #f8fafc;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: #fff;
+    }
+
+    .empty-hint {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.88rem;
+      padding: 18px 10px;
+    }
+
+    .preview-box {
+      background: #e7f8ed;
+      border: 1px solid #b7ebc8;
+      border-radius: 10px;
+      padding: 12px;
+      font-family: monospace;
+      font-size: 0.85rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #0f2918;
+      line-height: 1.4;
+      min-height: 80px;
+    }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: #fff;
+      border-top: 1px solid #e2e8f0;
+      padding: 10px 14px;
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      gap: 10px;
+      z-index: 20;
+    }
+
+    .btn-action {
+      border: none;
+      border-radius: 10px;
+      padding: 12px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn-copy {
+      background: #e2e8f0;
+      color: var(--text);
+    }
+
+    .btn-wa {
+      background: var(--whatsapp);
+      color: #fff;
+    }
+
+    .btn-wa:active {
+      background: var(--whatsapp-dark);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1e293b;
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+      z-index: 30;
+    }
+
+    .toast.show {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-top">
+      <h1>Reportes WhatsApp</h1>
+      <button class="btn-clear" onclick="clearCurrentTemplate()">Limpiar</button>
+    </div>
+    <!-- Barra de plantillas: aquí iremos agregando las siguientes -->
+    <div class="template-bar" id="templateBar">
+      <button class="template-tab active" data-tpl="lab_central" onclick="switchTemplate('lab_central')">
+        Laboratorio Central
+      </button>
+    </div>
+  </header>
+
+  <main id="appContainer"></main>
+
+  <div class="toast" id="toast">Mensaje copiado</div>
+
+  <div class="bottom-bar">
+    <button class="btn-action btn-copy" onclick="copyMessage()">Copiar</button>
+    <button class="btn-action btn-wa" onclick="sendWhatsApp()">Enviar WhatsApp</button>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'wa_plantillas_v1';
+    const LAB_PUNTOS = ['1', '2', '6', '7', '8', '9', '10', '11'];
+
+    let state = loadState();
+
+    function getDefaultState() {
+      return {
+        activeTemplate: 'lab_central',
+        lab_central: {
+          activePuntos: ['11'],
+          values: {}
+        }
+      };
+    }
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return { ...getDefaultState(), ...parsed };
+        }
+      } catch (e) {}
+      return getDefaultState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function switchTemplate(tplKey) {
+      state.activeTemplate = tplKey;
+      saveState();
+      document.querySelectorAll('.template-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tpl === tplKey);
+      });
+      renderApp();
+    }
+
+    function togglePunto(punto) {
+      const tpl = state.lab_central;
+      const idx = tpl.activePuntos.indexOf(punto);
+      if (idx === -1) {
+        tpl.activePuntos.push(punto);
+      } else {
+        tpl.activePuntos.splice(idx, 1);
+      }
+      saveState();
+      renderApp();
+    }
+
+    function removePunto(punto) {
+      const tpl = state.lab_central;
+      tpl.activePuntos = tpl.activePuntos.filter(p => p !== punto);
+      delete tpl.values[punto];
+      saveState();
+      renderApp();
+    }
+
+    function updateLabValue(punto, field, val) {
+      if (!state.lab_central.values[punto]) {
+        state.lab_central.values[punto] = { h: '', g: '', l: '', b: '', visc: '' };
+      }
+      state.lab_central.values[punto][field] = val;
+      saveState();
+      updatePreviewOnly();
+    }
+
+    function buildLabCentralMessage() {
+      const vals = state.lab_central.values;
+      const hgLines = [];
+      const colorLines = [];
+      const viscLines = [];
+
+      // Siempre recorre en el orden fijo de la plantilla (1, 2, 6, 7, 8, 9, 10, 11)
+      LAB_PUNTOS.forEach(p => {
+        const item = vals[p];
+        if (!item) return;
+
+        const h = (item.h || '').trim();
+        const g = (item.g || '').trim();
+        if (h !== '' || g !== '') {
+          hgLines.push(`${p}. ${h}/${g}`);
+        }
+
+        const l = (item.l || '').trim();
+        const b = (item.b || '').trim();
+        if (l !== '' || b !== '') {
+          colorLines.push(`${p}. ${l}/${b}`);
+        }
+
+        const visc = (item.visc || '').trim();
+        if (visc !== '') {
+          viscLines.push(`${p}. ${visc}`);
+        }
+      });
+
+      const sections = ['*LABORATORIO CENTRAL*'];
+
+      if (hgLines.length > 0) {
+        sections.push('*%H/%G*\n' + hgLines.join('\n'));
+      }
+      if (colorLines.length > 0) {
+        sections.push('*COLOR *L/*b*\n' + colorLines.join('\n'));
+      }
+      if (viscLines.length > 0) {
+        sections.push('*VISCOSIDAD*\n' + viscLines.join('\n'));
+      }
+
+      if (sections.length === 1) {
+        return '*LABORATORIO CENTRAL*\n\n(Sin datos cargados)';
+      }
+
+      return sections[0] + '\n\n\n' + sections.slice(1).join('\n\n');
+    }
+
+    function getCurrentMessage() {
+      if (state.activeTemplate === 'lab_central') {
+        return buildLabCentralMessage();
+      }
+      return '';
+    }
+
+    function updatePreviewOnly() {
+      const box = document.getElementById('previewBox');
+      if (box) {
+        box.textContent = getCurrentMessage();
+      }
+    }
+
+    function renderLabCentral() {
+      const tpl = state.lab_central;
+      // Ordenar los puntos activos según el orden oficial
+      const orderedActive = LAB_PUNTOS.filter(p => tpl.activePuntos.includes(p));
+
+      let pillsHtml = LAB_PUNTOS.map(p => {
+        const isActive = tpl.activePuntos.includes(p);
+        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="togglePunto('${p}')">${p}</button>`;
+      }).join('');
+
+      let cardsHtml = '';
+      if (orderedActive.length === 0) {
+        cardsHtml = `<div class="card empty-hint">Selecciona arriba los números de muestra que vas a reportar.</div>`;
+      } else {
+        cardsHtml = orderedActive.map(p => {
+          const v = tpl.values[p] || { h: '', g: '', l: '', b: '', visc: '' };
+          return `
+            <div class="card punto-card">
+              <div class="punto-header">
+                <span class="punto-badge">Muestra #${p}</span>
+                <button type="button" class="btn-remove" onclick="removePunto('${p}')">Quitar</button>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">%H / %G</label>
+                <div class="dual-input">
+                  <input type="text" inputmode="decimal" placeholder="%H (ej. 10.66)" value="${escapeAttr(v.h)}" oninput="updateLabValue('${p}', 'h', this.value)" />
+                  <span class="slash-sep">/</span>
+                  <input type="text" inputmode="decimal" placeholder="%G (ej. 1.97)" value="${escapeAttr(v.g)}" oninput="updateLabValue('${p}', 'g', this.value)" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">COLOR *L / *b</label>
+                <div class="dual-input">
+                  <input type="text" inputmode="decimal" placeholder="*L (ej. 84.87)" value="${escapeAttr(v.l)}" oninput="updateLabValue('${p}', 'l', this.value)" />
+                  <span class="slash-sep">/</span>
+                  <input type="text" inputmode="decimal" placeholder="*b (ej. 14.78)" value="${escapeAttr(v.b)}" oninput="updateLabValue('${p}', 'b', this.value)" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">VISCOSIDAD</label>
+                <input type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${escapeAttr(v.visc)}" oninput="updateLabValue('${p}', 'visc', this.value)" />
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      return `
+        <div class="card">
+          <div class="section-title">Puntos a reportar (toca para activar/ocultar)</div>
+          <div class="pills-grid">${pillsHtml}</div>
+        </div>
+
+        ${cardsHtml}
+
+        <div class="card">
+          <div class="section-title">Vista previa WhatsApp</div>
+          <div class="preview-box" id="previewBox">${escapeHtml(buildLabCentralMessage())}</div>
+        </div>
+      `;
+    }
+
+    function renderApp() {
+      const container = document.getElementById('appContainer');
+      if (state.activeTemplate === 'lab_central') {
+        container.innerHTML = renderLabCentral();
+      }
+    }
+
+    function clearCurrentTemplate() {
+      if (!confirm('¿Borrar todos los datos cargados en esta plantilla?')) return;
+      if (state.activeTemplate === 'lab_central') {
+        state.lab_central = { activePuntos: [], values: {} };
+      }
+      saveState();
+      renderApp();
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+
+    function copyMessage() {
+      const text = getCurrentMessage();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast('Mensaje copiado'));
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast('Mensaje copiado');
+      }
+    }
+
+    function sendWhatsApp() {
+      const text = getCurrentMessage();
+      const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(url, '_blank');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function escapeAttr(str) {
+      return String(str || '').replace(/"/g, '&quot;');
+    }
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    renderApp();
+  </script>
+</body>
+</html>
