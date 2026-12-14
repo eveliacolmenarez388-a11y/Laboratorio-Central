@@ -4,8 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#00338d" />
-  <title>Reportes Rápidos WA</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Reportes Lab" />
+  <title>Reportes Lab - WhatsApp</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <style>
     :root {
       --primary: #00338d;
@@ -51,13 +56,31 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 8px;
       margin-bottom: 10px;
     }
 
     .header-top h1 {
-      font-size: 1.05rem;
+      font-size: 1.02rem;
       font-weight: 700;
       letter-spacing: 0.3px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-install {
+      background: var(--whatsapp);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
     }
 
     .btn-clear {
@@ -138,13 +161,13 @@
     }
 
     .pill-btn {
-      padding: 10px 0;
+      padding: 10px 4px;
       border-radius: 8px;
       border: 1.5px solid var(--border);
       background: #fff;
       color: var(--text);
       font-weight: 700;
-      font-size: 0.92rem;
+      font-size: 0.86rem;
       cursor: pointer;
       transition: all 0.15s ease;
     }
@@ -294,7 +317,7 @@
     }
 
     .tipo-btn {
-      padding: 7px 4px;
+      padding: 8px 4px;
       border-radius: 7px;
       border: 1.5px solid var(--border);
       background: #f8fafc;
@@ -418,14 +441,77 @@
     .toast.show {
       opacity: 1;
     }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      background: #fff;
+      border-radius: 14px;
+      max-width: 400px;
+      width: 100%;
+      padding: 18px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+    }
+
+    .modal-box h2 {
+      font-size: 1.05rem;
+      color: var(--primary);
+      margin-bottom: 10px;
+    }
+
+    .modal-box p {
+      font-size: 0.88rem;
+      color: var(--text);
+      line-height: 1.45;
+      margin-bottom: 10px;
+    }
+
+    .modal-step {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 0.84rem;
+      margin-bottom: 8px;
+      line-height: 1.4;
+    }
+
+    .btn-modal-close {
+      width: 100%;
+      margin-top: 8px;
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
   </style>
 </head>
 <body>
 
   <header>
     <div class="header-top">
-      <h1>Reportes WhatsApp</h1>
-      <button class="btn-clear" onclick="clearCurrentTemplate()">Limpiar</button>
+      <h1>Reportes Lab WA</h1>
+      <div class="header-actions">
+        <button class="btn-install" id="btnInstall" onclick="triggerInstall()">Instalar App</button>
+        <button class="btn-clear" onclick="clearCurrentTemplate()">Limpiar</button>
+      </div>
     </div>
     <div class="template-bar" id="templateBar">
       <button class="template-tab" data-tpl="lab_central" onclick="switchTemplate('lab_central')">
@@ -447,6 +533,22 @@
 
   <div class="toast" id="toast">Mensaje copiado</div>
 
+  <div class="modal-backdrop" id="installModal" onclick="if(event.target===this) closeInstallModal()">
+    <div class="modal-box">
+      <h2>Instalar aplicación en el teléfono</h2>
+      <p>Para tener esta herramienta como app en tu pantalla de inicio y usarla sin internet:</p>
+      <div class="modal-step">
+        <strong>Android (Chrome):</strong><br />
+        Toca el menú <strong>⋮</strong> (arriba a la derecha) y selecciona <strong>"Instalar aplicación"</strong> o <strong>"Añadir a pantalla de inicio"</strong>.
+      </div>
+      <div class="modal-step">
+        <strong>iPhone (Safari):</strong><br />
+        Toca el botón <strong>Compartir</strong> (cuadro con flecha arriba) y selecciona <strong>"Agregar a inicio"</strong>.
+      </div>
+      <button class="btn-modal-close" onclick="closeInstallModal()">Entendido</button>
+    </div>
+  </div>
+
   <div class="bottom-bar">
     <button class="btn-action btn-copy" onclick="copyMessage()">Copiar</button>
     <button class="btn-action btn-wa" onclick="sendWhatsApp()">Enviar WhatsApp</button>
@@ -455,15 +557,72 @@
   <script>
     const STORAGE_KEY = 'wa_plantillas_v1';
     const LAB_PUNTOS = ['1', '2', '6', '7', '8', '9', '10', '11'];
+    const LAB_LABELS = {
+      '1': 'Rov 1',
+      '2': 'Rov 2',
+      '6': 'Sig 6',
+      '7': 'Sig 7',
+      '8': 'Sig 8',
+      '9': 'Sig 9',
+      '10': 'Sig 10',
+      '11': 'Sig 11'
+    };
+
     const ENDO_PUNTOS = ['P2', 'P3', 'P4'];
+    const ENDO_TIPOS = [
+      { value: 'Blanco', label: 'Blanco' },
+      { value: 'Amarillo', label: 'Amarillo' },
+      { value: 'Mezcla', label: 'Mezcla' },
+      { value: 'Integral', label: 'Integral' },
+      { value: '', label: 'Ninguno' }
+    ];
+
     const LAM_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5'];
     const HOJUELA_LINEAS = ['L1', 'L2'];
 
+    let deferredInstallPrompt = null;
     let state = loadState();
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      const btn = document.getElementById('btnInstall');
+      if (btn) btn.style.display = 'inline-block';
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      const btn = document.getElementById('btnInstall');
+      if (btn) btn.style.display = 'none';
+      showToast('Aplicación instalada');
+    });
+
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true) {
+      window.addEventListener('DOMContentLoaded', () => {
+        const btn = document.getElementById('btnInstall');
+        if (btn) btn.style.display = 'none';
+      });
+    }
+
+    async function triggerInstall() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+        }
+      } else {
+        document.getElementById('installModal').classList.add('open');
+      }
+    }
+
+    function closeInstallModal() {
+      document.getElementById('installModal').classList.remove('open');
+    }
 
     function getDefaultState() {
       return {
-        activeTemplate: 'hojuela',
+        activeTemplate: 'lab_central',
         lab_central: {
           activePuntos: ['11'],
           values: {}
@@ -631,19 +790,19 @@
 
       const pillsHtml = LAB_PUNTOS.map(p => {
         const isActive = tpl.activePuntos.includes(p);
-        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="toggleLabPunto('${p}')">${p}</button>`;
+        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="toggleLabPunto('${p}')">${LAB_LABELS[p]}</button>`;
       }).join('');
 
       let cardsHtml = '';
       if (orderedActive.length === 0) {
-        cardsHtml = `<div class="card empty-hint">Selecciona arriba los números de muestra que vas a reportar.</div>`;
+        cardsHtml = `<div class="card empty-hint">Selecciona arriba los puntos (Rov / Sig) que vas a reportar.</div>`;
       } else {
         cardsHtml = orderedActive.map(p => {
           const v = tpl.values[p] || { h: '', g: '', l: '', b: '', visc: '' };
           return `
             <div class="card punto-card">
               <div class="punto-header">
-                <span class="punto-badge">Muestra #${p}</span>
+                <span class="punto-badge">${LAB_LABELS[p]}</span>
                 <button type="button" class="btn-remove" onclick="removeLabPunto('${p}')">Quitar</button>
               </div>
 
@@ -780,6 +939,10 @@
       } else {
         cardsHtml = orderedActive.map(p => {
           const v = tpl.values[p] || { g: '', h: '', tipo: 'Blanco' };
+          const tiposHtml = ENDO_TIPOS.map(t => `
+            <button type="button" class="tipo-btn ${v.tipo === t.value ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', '${t.value}')">${t.label}</button>
+          `).join('');
+
           return `
             <div class="card punto-card">
               <div class="punto-header">
@@ -798,11 +961,7 @@
 
               <div class="field-group">
                 <label class="field-label">Tipo de maíz</label>
-                <div class="tipo-group">
-                  <button type="button" class="tipo-btn ${v.tipo === 'Blanco' ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', 'Blanco')">Blanco</button>
-                  <button type="button" class="tipo-btn ${v.tipo === 'Amarillo' ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', 'Amarillo')">Amarillo</button>
-                  <button type="button" class="tipo-btn ${v.tipo === '' ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', '')">Ninguno</button>
-                </div>
+                <div class="tipo-group">${tiposHtml}</div>
               </div>
             </div>
           `;
@@ -946,14 +1105,15 @@
 
       let cardsHtml = '';
       if (orderedActive.length === 0) {
-        cardsHtml = `<div class="card empty-hint">Selecciona arriba las líneas (L1 - L5) que vas a reportar.</div>`;
+        cardsHtml = `<div class="card empty-hint">Selecciona arriba Laminación 1 a 5 para reportar.</div>`;
       } else {
         cardsHtml = orderedActive.map(lin => {
           const v = tpl.values[lin] || { h: '', l: '', b: '', visc: '', flag: false };
+          const num = lin.replace('L', '');
           return `
             <div class="card punto-card">
               <div class="punto-header">
-                <span class="punto-badge">Línea ${lin}</span>
+                <span class="punto-badge">Laminación ${num}</span>
                 <button type="button" class="btn-remove" onclick="removeLamLinea('${lin}')">Quitar</button>
               </div>
 
@@ -993,7 +1153,7 @@
         </div>
 
         <div class="card">
-          <div class="section-title">Líneas a reportar (L1 - L5)</div>
+          <div class="section-title">Laminación a reportar (L1 - L5)</div>
           <div class="pills-grid">${pillsHtml}</div>
         </div>
 
@@ -1006,7 +1166,7 @@
       `;
     }
 
-    /* ================= PLANTILLA 4: HOJUELA CERVECERA (L1, L2) ================= */
+    /* ================= PLANTILLA 4: HOJUELA CERVECERA (Laminación 1 y 2) ================= */
     function toggleHojuelaLinea(linea) {
       const tpl = state.hojuela;
       const idx = tpl.activeLineas.indexOf(linea);
@@ -1114,23 +1274,25 @@
 
       const pillsHtml = HOJUELA_LINEAS.map(l => {
         const isActive = tpl.activeLineas.includes(l);
-        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="toggleHojuelaLinea('${l}')">${l}</button>`;
+        const num = l.replace('L', '');
+        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="toggleHojuelaLinea('${l}')">Laminación ${num}</button>`;
       }).join('');
 
       let cardsHtml = '';
       if (orderedActive.length === 0) {
-        cardsHtml = `<div class="card empty-hint">Selecciona arriba L1 o L2 para cargar los valores de hojuela.</div>`;
+        cardsHtml = `<div class="card empty-hint">Selecciona arriba Laminación 1 o Laminación 2 para cargar los valores de hojuela.</div>`;
       } else {
         cardsHtml = orderedActive.map(lin => {
           const v = tpl.values[lin] || { h: '', g: '', m35: '', m6: '', m80: '', fondo: '' };
           const { hasAny, sum } = calcMallasSum(v);
           const sumText = hasAny ? `Suma: ${sum.toFixed(2)}%` : 'Suma: 0.00%';
           const isOk = hasAny && Math.abs(sum - 100) <= 0.15;
+          const num = lin.replace('L', '');
 
           return `
             <div class="card punto-card">
               <div class="punto-header">
-                <span class="punto-badge">Línea ${lin}</span>
+                <span class="punto-badge">Laminación ${num}</span>
                 <button type="button" class="btn-remove" onclick="removeHojuelaLinea('${lin}')">Quitar</button>
               </div>
 
@@ -1174,7 +1336,7 @@
 
       return `
         <div class="card">
-          <div class="section-title">Líneas a reportar (L1 - L2)</div>
+          <div class="section-title">Laminación a reportar (L1 - L2)</div>
           <div class="pills-grid cols-2">${pillsHtml}</div>
         </div>
 
