@@ -25,6 +25,8 @@
       --border: #cbd5e1;
       --danger: #dc2626;
       --danger-bg: #fee2e2;
+      --warn: #d97706;
+      --warn-bg: #fef3c7;
       --ok: #15803d;
       --ok-bg: #dcfce7;
     }
@@ -211,7 +213,7 @@
     }
 
     .field-group {
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
 
     .field-group:last-child {
@@ -222,10 +224,11 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 6px;
       font-size: 0.78rem;
       font-weight: 700;
       color: var(--muted);
-      margin-bottom: 4px;
+      margin-bottom: 5px;
     }
 
     .sum-badge {
@@ -248,6 +251,70 @@
       gap: 6px;
     }
 
+    .input-with-status {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Selector universal ❌ ⚠️ ✅ */
+    .status-group {
+      display: inline-flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .status-btn {
+      width: 34px;
+      height: 36px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0.55;
+      transition: all 0.12s ease;
+    }
+
+    .status-group.compact .status-btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+    }
+
+    .status-group.mini .status-btn {
+      width: 25px;
+      height: 25px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+    }
+
+    .status-btn.active-err {
+      opacity: 1;
+      background: var(--danger-bg);
+      border-color: var(--danger);
+      transform: scale(1.04);
+    }
+
+    .status-btn.active-warn {
+      opacity: 1;
+      background: var(--warn-bg);
+      border-color: var(--warn);
+      transform: scale(1.04);
+    }
+
+    .status-btn.active-ok {
+      opacity: 1;
+      background: var(--ok-bg);
+      border-color: var(--ok);
+      transform: scale(1.04);
+    }
+
     .mallas-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -257,38 +324,24 @@
     .malla-item {
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 4px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 6px;
     }
 
-    .malla-item span {
+    .malla-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .malla-top span {
       font-size: 0.75rem;
       font-weight: 700;
       color: var(--text);
-    }
-
-    .visc-row {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 8px;
-      align-items: center;
-    }
-
-    .btn-flag {
-      padding: 9px 12px;
-      border-radius: 8px;
-      border: 1.5px solid var(--border);
-      background: #f8fafc;
-      color: var(--muted);
-      font-size: 0.85rem;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-
-    .btn-flag.active {
-      background: var(--danger-bg);
-      border-color: var(--danger);
-      color: var(--danger);
     }
 
     .time-row {
@@ -350,6 +403,12 @@
       font-weight: 600;
       color: var(--text);
       background: #f8fafc;
+    }
+
+    .malla-item input[type="text"] {
+      background: #ffffff;
+      padding: 7px 8px;
+      font-size: 0.9rem;
     }
 
     input[type="text"]:focus,
@@ -556,6 +615,8 @@
 
   <script>
     const STORAGE_KEY = 'wa_plantillas_v1';
+    const STATUS_EMOJIS = ['❌', '⚠️', '✅'];
+
     const LAB_PUNTOS = ['1', '2', '6', '7', '8', '9', '10', '11'];
     const LAB_LABELS = {
       '1': 'Rov 1',
@@ -631,9 +692,9 @@
           hora: '',
           activePuntos: ['P3', 'P4'],
           values: {
-            P2: { g: '', h: '', tipo: 'Blanco' },
-            P3: { g: '', h: '', tipo: 'Blanco' },
-            P4: { g: '', h: '', tipo: 'Blanco' }
+            P2: { g: '', h: '', status: '', tipo: 'Blanco' },
+            P3: { g: '', h: '', status: '', tipo: 'Blanco' },
+            P4: { g: '', h: '', status: '', tipo: 'Blanco' }
           }
         },
         laminacion: {
@@ -659,6 +720,12 @@
 
           const mergedLam = { ...def.laminacion, ...(parsed.laminacion || {}) };
           mergedLam.activeLineas = (mergedLam.activeLineas || []).filter(l => LAM_LINEAS.includes(l));
+          Object.keys(mergedLam.values || {}).forEach(k => {
+            const item = mergedLam.values[k];
+            if (item && item.flag && !item.viscStatus) {
+              item.viscStatus = '❌';
+            }
+          });
 
           const mergedHojuela = { ...def.hojuela, ...(parsed.hojuela || {}) };
           mergedHojuela.activeLineas = (mergedHojuela.activeLineas || []).filter(l => HOJUELA_LINEAS.includes(l));
@@ -705,6 +772,43 @@
       return `${hh}:${mm}`;
     }
 
+    function renderStatusPicker(tplKey, itemKey, statusField, currentVal, sizeClass = '') {
+      const buttons = STATUS_EMOJIS.map(em => {
+        let activeCls = '';
+        if (currentVal === em) {
+          if (em === '❌') activeCls = 'active-err';
+          else if (em === '⚠️') activeCls = 'active-warn';
+          else if (em === '✅') activeCls = 'active-ok';
+        }
+        return `<button type="button" class="status-btn ${activeCls}" onclick="toggleRecordStatus(this, '${tplKey}', '${itemKey}', '${statusField}', '${em}')">${em}</button>`;
+      }).join('');
+      return `<div class="status-group ${sizeClass}">${buttons}</div>`;
+    }
+
+    function toggleRecordStatus(btnEl, tplKey, itemKey, statusField, emoji) {
+      const tpl = state[tplKey];
+      if (!tpl) return;
+      if (!tpl.values[itemKey]) {
+        tpl.values[itemKey] = {};
+      }
+      const nextVal = tpl.values[itemKey][statusField] === emoji ? '' : emoji;
+      tpl.values[itemKey][statusField] = nextVal;
+      saveState();
+
+      const group = btnEl.parentElement;
+      if (group) {
+        group.querySelectorAll('.status-btn').forEach(b => {
+          b.classList.remove('active-err', 'active-warn', 'active-ok');
+          if (b.textContent === nextVal) {
+            if (nextVal === '❌') b.classList.add('active-err');
+            else if (nextVal === '⚠️') b.classList.add('active-warn');
+            else if (nextVal === '✅') b.classList.add('active-ok');
+          }
+        });
+      }
+      updatePreviewOnly();
+    }
+
     /* ================= PLANTILLA 1: LABORATORIO CENTRAL ================= */
     function toggleLabPunto(punto) {
       const tpl = state.lab_central;
@@ -728,7 +832,7 @@
 
     function updateLabValue(punto, field, val) {
       if (!state.lab_central.values[punto]) {
-        state.lab_central.values[punto] = { h: '', g: '', l: '', b: '', visc: '' };
+        state.lab_central.values[punto] = { h: '', g: '', hgStatus: '', l: '', b: '', colorStatus: '', visc: '', viscStatus: '' };
       }
       state.lab_central.values[punto][field] = val;
       saveState();
@@ -750,18 +854,21 @@
         const h = (item.h || '').trim();
         const g = (item.g || '').trim();
         if (h !== '' || g !== '') {
-          hgLines.push(`${p}. ${h}/${g}`);
+          const mark = item.hgStatus || '';
+          hgLines.push(`${p}. ${h}/${g}${mark}`);
         }
 
         const l = (item.l || '').trim();
         const b = (item.b || '').trim();
         if (l !== '' || b !== '') {
-          colorLines.push(`${p}. ${l}/${b}`);
+          const mark = item.colorStatus || '';
+          colorLines.push(`${p}. ${l}/${b}${mark}`);
         }
 
         const visc = (item.visc || '').trim();
         if (visc !== '') {
-          viscLines.push(`${p}. ${visc}`);
+          const mark = item.viscStatus || '';
+          viscLines.push(`${p}. ${visc}${mark}`);
         }
       });
 
@@ -798,7 +905,7 @@
         cardsHtml = `<div class="card empty-hint">Selecciona arriba los puntos (Rov / Sig) que vas a reportar.</div>`;
       } else {
         cardsHtml = orderedActive.map(p => {
-          const v = tpl.values[p] || { h: '', g: '', l: '', b: '', visc: '' };
+          const v = tpl.values[p] || { h: '', g: '', hgStatus: '', l: '', b: '', colorStatus: '', visc: '', viscStatus: '' };
           return `
             <div class="card punto-card">
               <div class="punto-header">
@@ -807,7 +914,10 @@
               </div>
 
               <div class="field-group">
-                <label class="field-label">%H / %G</label>
+                <div class="field-label">
+                  <span>%H / %G</span>
+                  ${renderStatusPicker('lab_central', p, 'hgStatus', v.hgStatus || '', 'compact')}
+                </div>
                 <div class="dual-input">
                   <input type="text" inputmode="decimal" placeholder="%H (ej. 10.66)" value="${escapeAttr(v.h)}" oninput="updateLabValue('${p}', 'h', this.value)" />
                   <span class="slash-sep">/</span>
@@ -816,7 +926,10 @@
               </div>
 
               <div class="field-group">
-                <label class="field-label">COLOR *L / *b</label>
+                <div class="field-label">
+                  <span>COLOR *L / *b</span>
+                  ${renderStatusPicker('lab_central', p, 'colorStatus', v.colorStatus || '', 'compact')}
+                </div>
                 <div class="dual-input">
                   <input type="text" inputmode="decimal" placeholder="*L (ej. 84.87)" value="${escapeAttr(v.l)}" oninput="updateLabValue('${p}', 'l', this.value)" />
                   <span class="slash-sep">/</span>
@@ -826,7 +939,10 @@
 
               <div class="field-group">
                 <label class="field-label">VISCOSIDAD</label>
-                <input type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${escapeAttr(v.visc)}" oninput="updateLabValue('${p}', 'visc', this.value)" />
+                <div class="input-with-status">
+                  <input type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${escapeAttr(v.visc)}" oninput="updateLabValue('${p}', 'visc', this.value)" />
+                  ${renderStatusPicker('lab_central', p, 'viscStatus', v.viscStatus || '')}
+                </div>
               </div>
             </div>
           `;
@@ -867,7 +983,7 @@
       if (idx === -1) {
         tpl.activePuntos.push(punto);
         if (!tpl.values[punto]) {
-          tpl.values[punto] = { g: '', h: '', tipo: 'Blanco' };
+          tpl.values[punto] = { g: '', h: '', status: '', tipo: 'Blanco' };
         }
       } else {
         tpl.activePuntos.splice(idx, 1);
@@ -886,7 +1002,7 @@
 
     function updateEndoValue(punto, field, val) {
       if (!state.endospermo.values[punto]) {
-        state.endospermo.values[punto] = { g: '', h: '', tipo: 'Blanco' };
+        state.endospermo.values[punto] = { g: '', h: '', status: '', tipo: 'Blanco' };
       }
       state.endospermo.values[punto][field] = val;
       saveState();
@@ -912,7 +1028,8 @@
         if (g === '' && h === '') return;
 
         const tipoTag = item.tipo ? ` _${item.tipo}_` : '';
-        lines.push(`${p}. ${g}/${h}${tipoTag}`);
+        const mark = item.status || '';
+        lines.push(`${p}. ${g}/${h}${tipoTag}${mark}`);
       });
 
       const msg = `*LABORATORIO CENTRAL*\n\n*ENDOSPERMO*\n*Hora*: ${hora}\n\n*%G/%H*`;
@@ -938,7 +1055,7 @@
         cardsHtml = `<div class="card empty-hint">Selecciona arriba los puntos (P2, P3, P4) que vas a reportar.</div>`;
       } else {
         cardsHtml = orderedActive.map(p => {
-          const v = tpl.values[p] || { g: '', h: '', tipo: 'Blanco' };
+          const v = tpl.values[p] || { g: '', h: '', status: '', tipo: 'Blanco' };
           const tiposHtml = ENDO_TIPOS.map(t => `
             <button type="button" class="tipo-btn ${v.tipo === t.value ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', '${t.value}')">${t.label}</button>
           `).join('');
@@ -951,7 +1068,10 @@
               </div>
 
               <div class="field-group">
-                <label class="field-label">%G / %H</label>
+                <div class="field-label">
+                  <span>%G / %H</span>
+                  ${renderStatusPicker('endospermo', p, 'status', v.status || '', 'compact')}
+                </div>
                 <div class="dual-input">
                   <input type="text" inputmode="decimal" placeholder="%G (ej. 2.15)" value="${escapeAttr(v.g)}" oninput="updateEndoValue('${p}', 'g', this.value)" />
                   <span class="slash-sep">/</span>
@@ -1026,20 +1146,11 @@
 
     function updateLamValue(linea, field, val) {
       if (!state.laminacion.values[linea]) {
-        state.laminacion.values[linea] = { h: '', l: '', b: '', visc: '', flag: false };
+        state.laminacion.values[linea] = { h: '', hStatus: '', l: '', b: '', colorStatus: '', visc: '', viscStatus: '' };
       }
       state.laminacion.values[linea][field] = val;
       saveState();
       updatePreviewOnly();
-    }
-
-    function toggleLamFlag(linea) {
-      if (!state.laminacion.values[linea]) {
-        state.laminacion.values[linea] = { h: '', l: '', b: '', visc: '', flag: false };
-      }
-      state.laminacion.values[linea].flag = !state.laminacion.values[linea].flag;
-      saveState();
-      renderApp();
     }
 
     function buildLaminacionMessage() {
@@ -1057,18 +1168,20 @@
 
         const h = (item.h || '').trim();
         if (h !== '') {
-          hLines.push(`${lin}. ${h}`);
+          const mark = item.hStatus || '';
+          hLines.push(`${lin}. ${h}${mark}`);
         }
 
         const l = (item.l || '').trim();
         const b = (item.b || '').trim();
         if (l !== '' || b !== '') {
-          colorLines.push(`${lin}. ${l}/${b}`);
+          const mark = item.colorStatus || '';
+          colorLines.push(`${lin}. ${l}/${b}${mark}`);
         }
 
         const visc = (item.visc || '').trim();
         if (visc !== '') {
-          const mark = item.flag ? '❌' : '';
+          const mark = item.viscStatus || '';
           viscLines.push(`${lin}. ${visc}${mark}`);
         }
       });
@@ -1108,7 +1221,7 @@
         cardsHtml = `<div class="card empty-hint">Selecciona arriba Laminación 1 a 5 para reportar.</div>`;
       } else {
         cardsHtml = orderedActive.map(lin => {
-          const v = tpl.values[lin] || { h: '', l: '', b: '', visc: '', flag: false };
+          const v = tpl.values[lin] || { h: '', hStatus: '', l: '', b: '', colorStatus: '', visc: '', viscStatus: '' };
           const num = lin.replace('L', '');
           return `
             <div class="card punto-card">
@@ -1119,11 +1232,17 @@
 
               <div class="field-group">
                 <label class="field-label">%H</label>
-                <input type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${escapeAttr(v.h)}" oninput="updateLamValue('${lin}', 'h', this.value)" />
+                <div class="input-with-status">
+                  <input type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${escapeAttr(v.h)}" oninput="updateLamValue('${lin}', 'h', this.value)" />
+                  ${renderStatusPicker('laminacion', lin, 'hStatus', v.hStatus || '')}
+                </div>
               </div>
 
               <div class="field-group">
-                <label class="field-label">COLOR *L / *b</label>
+                <div class="field-label">
+                  <span>COLOR *L / *b</span>
+                  ${renderStatusPicker('laminacion', lin, 'colorStatus', v.colorStatus || '', 'compact')}
+                </div>
                 <div class="dual-input">
                   <input type="text" inputmode="decimal" placeholder="*L (ej. 85.27)" value="${escapeAttr(v.l)}" oninput="updateLamValue('${lin}', 'l', this.value)" />
                   <span class="slash-sep">/</span>
@@ -1133,9 +1252,9 @@
 
               <div class="field-group">
                 <label class="field-label">VISCOSIDAD</label>
-                <div class="visc-row">
+                <div class="input-with-status">
                   <input type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${escapeAttr(v.visc)}" oninput="updateLamValue('${lin}', 'visc', this.value)" />
-                  <button type="button" class="btn-flag ${v.flag ? 'active' : ''}" onclick="toggleLamFlag('${lin}')">❌</button>
+                  ${renderStatusPicker('laminacion', lin, 'viscStatus', v.viscStatus || '')}
                 </div>
               </div>
             </div>
@@ -1203,7 +1322,13 @@
 
     function updateHojuelaValue(linea, field, val) {
       if (!state.hojuela.values[linea]) {
-        state.hojuela.values[linea] = { h: '', g: '', m35: '', m6: '', m80: '', fondo: '' };
+        state.hojuela.values[linea] = {
+          h: '', g: '', hgStatus: '',
+          m35: '', m35Status: '',
+          m6: '', m6Status: '',
+          m80: '', m80Status: '',
+          fondo: '', fondoStatus: ''
+        };
       }
       state.hojuela.values[linea][field] = val;
       saveState();
@@ -1241,14 +1366,15 @@
 
         const subLines = [];
         if (h !== '' || g !== '') {
-          subLines.push(`${lin}.  ${h}/${g}`);
+          const mark = item.hgStatus || '';
+          subLines.push(`${lin}.  ${h}/${g}${mark}`);
         }
 
         const mallaLines = [];
-        if (m35 !== '') mallaLines.push(`M#3.5: ${m35}`);
-        if (m6 !== '') mallaLines.push(`M#6:  ${m6}`);
-        if (m80 !== '') mallaLines.push(`M#80: ${m80}`);
-        if (fondo !== '') mallaLines.push(`Fondo: ${fondo}`);
+        if (m35 !== '') mallaLines.push(`M#3.5: ${m35}${item.m35Status || ''}`);
+        if (m6 !== '') mallaLines.push(`M#6:  ${m6}${item.m6Status || ''}`);
+        if (m80 !== '') mallaLines.push(`M#80: ${m80}${item.m80Status || ''}`);
+        if (fondo !== '') mallaLines.push(`Fondo: ${fondo}${item.fondoStatus || ''}`);
 
         if (subLines.length > 0 && mallaLines.length > 0) {
           blocks.push(`${subLines[0]}\n\n${mallaLines.join('\n')}`);
@@ -1283,7 +1409,13 @@
         cardsHtml = `<div class="card empty-hint">Selecciona arriba Laminación 1 o Laminación 2 para cargar los valores de hojuela.</div>`;
       } else {
         cardsHtml = orderedActive.map(lin => {
-          const v = tpl.values[lin] || { h: '', g: '', m35: '', m6: '', m80: '', fondo: '' };
+          const v = tpl.values[lin] || {
+            h: '', g: '', hgStatus: '',
+            m35: '', m35Status: '',
+            m6: '', m6Status: '',
+            m80: '', m80Status: '',
+            fondo: '', fondoStatus: ''
+          };
           const { hasAny, sum } = calcMallasSum(v);
           const sumText = hasAny ? `Suma: ${sum.toFixed(2)}%` : 'Suma: 0.00%';
           const isOk = hasAny && Math.abs(sum - 100) <= 0.15;
@@ -1297,7 +1429,10 @@
               </div>
 
               <div class="field-group">
-                <label class="field-label">%H / %G</label>
+                <div class="field-label">
+                  <span>%H / %G</span>
+                  ${renderStatusPicker('hojuela', lin, 'hgStatus', v.hgStatus || '', 'compact')}
+                </div>
                 <div class="dual-input">
                   <input type="text" inputmode="decimal" placeholder="%H (ej. 8.61)" value="${escapeAttr(v.h)}" oninput="updateHojuelaValue('${lin}', 'h', this.value)" />
                   <span class="slash-sep">/</span>
@@ -1312,19 +1447,31 @@
                 </label>
                 <div class="mallas-grid">
                   <div class="malla-item">
-                    <span>M#3.5</span>
+                    <div class="malla-top">
+                      <span>M#3.5</span>
+                      ${renderStatusPicker('hojuela', lin, 'm35Status', v.m35Status || '', 'mini')}
+                    </div>
                     <input type="text" inputmode="decimal" placeholder="Ej. 0.0" value="${escapeAttr(v.m35)}" oninput="updateHojuelaValue('${lin}', 'm35', this.value)" />
                   </div>
                   <div class="malla-item">
-                    <span>M#6</span>
+                    <div class="malla-top">
+                      <span>M#6</span>
+                      ${renderStatusPicker('hojuela', lin, 'm6Status', v.m6Status || '', 'mini')}
+                    </div>
                     <input type="text" inputmode="decimal" placeholder="Ej. 0.16" value="${escapeAttr(v.m6)}" oninput="updateHojuelaValue('${lin}', 'm6', this.value)" />
                   </div>
                   <div class="malla-item">
-                    <span>M#80</span>
+                    <div class="malla-top">
+                      <span>M#80</span>
+                      ${renderStatusPicker('hojuela', lin, 'm80Status', v.m80Status || '', 'mini')}
+                    </div>
                     <input type="text" inputmode="decimal" placeholder="Ej. 97.71" value="${escapeAttr(v.m80)}" oninput="updateHojuelaValue('${lin}', 'm80', this.value)" />
                   </div>
                   <div class="malla-item">
-                    <span>Fondo</span>
+                    <div class="malla-top">
+                      <span>Fondo</span>
+                      ${renderStatusPicker('hojuela', lin, 'fondoStatus', v.fondoStatus || '', 'mini')}
+                    </div>
                     <input type="text" inputmode="decimal" placeholder="Ej. 2.13" value="${escapeAttr(v.fondo)}" oninput="updateHojuelaValue('${lin}', 'fondo', this.value)" />
                   </div>
                 </div>
@@ -1396,9 +1543,9 @@
           hora: '',
           activePuntos: ['P3', 'P4'],
           values: {
-            P2: { g: '', h: '', tipo: 'Blanco' },
-            P3: { g: '', h: '', tipo: 'Blanco' },
-            P4: { g: '', h: '', tipo: 'Blanco' }
+            P2: { g: '', h: '', status: '', tipo: 'Blanco' },
+            P3: { g: '', h: '', status: '', tipo: 'Blanco' },
+            P4: { g: '', h: '', status: '', tipo: 'Blanco' }
           }
         };
       } else if (state.activeTemplate === 'laminacion') {
