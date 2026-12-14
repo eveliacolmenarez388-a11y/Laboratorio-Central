@@ -133,7 +133,7 @@
       background: #fff;
       color: var(--text);
       font-weight: 700;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
       cursor: pointer;
       transition: all 0.15s ease;
     }
@@ -142,6 +142,12 @@
       background: var(--primary);
       border-color: var(--primary);
       color: #fff;
+    }
+
+    .pill-btn.add-custom {
+      border-style: dashed;
+      color: var(--accent);
+      font-size: 0.85rem;
     }
 
     .punto-card {
@@ -199,13 +205,57 @@
       gap: 6px;
     }
 
+    .time-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-now {
+      background: var(--primary-light);
+      color: var(--primary);
+      border: 1px solid #bfd3f2;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .tipo-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .tipo-btn {
+      padding: 7px 4px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tipo-btn.active {
+      background: var(--primary-light);
+      border-color: var(--primary);
+      color: var(--primary);
+      font-weight: 700;
+    }
+
     .slash-sep {
       font-weight: 700;
       color: var(--muted);
       font-size: 1.1rem;
     }
 
-    input[type="text"] {
+    input[type="text"],
+    input[type="time"] {
       width: 100%;
       padding: 9px 10px;
       border: 1.5px solid var(--border);
@@ -216,7 +266,8 @@
       background: #f8fafc;
     }
 
-    input[type="text"]:focus {
+    input[type="text"]:focus,
+    input[type="time"]:focus {
       outline: none;
       border-color: var(--accent);
       background: #fff;
@@ -313,10 +364,12 @@
       <h1>Reportes WhatsApp</h1>
       <button class="btn-clear" onclick="clearCurrentTemplate()">Limpiar</button>
     </div>
-    <!-- Barra de plantillas: aquí iremos agregando las siguientes -->
     <div class="template-bar" id="templateBar">
-      <button class="template-tab active" data-tpl="lab_central" onclick="switchTemplate('lab_central')">
-        Laboratorio Central
+      <button class="template-tab" data-tpl="lab_central" onclick="switchTemplate('lab_central')">
+        Lab. Central
+      </button>
+      <button class="template-tab" data-tpl="endospermo" onclick="switchTemplate('endospermo')">
+        Endospermo
       </button>
     </div>
   </header>
@@ -333,28 +386,43 @@
   <script>
     const STORAGE_KEY = 'wa_plantillas_v1';
     const LAB_PUNTOS = ['1', '2', '6', '7', '8', '9', '10', '11'];
+    const ENDO_BASE_PUNTOS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
 
     let state = loadState();
 
     function getDefaultState() {
       return {
-        activeTemplate: 'lab_central',
+        activeTemplate: 'endospermo',
         lab_central: {
           activePuntos: ['11'],
           values: {}
+        },
+        endospermo: {
+          hora: '',
+          customPuntos: [],
+          activePuntos: ['P3', 'P4'],
+          values: {
+            P3: { g: '', h: '', tipo: 'Blanco' },
+            P4: { g: '', h: '', tipo: 'Blanco' }
+          }
         }
       };
     }
 
     function loadState() {
+      const def = getDefaultState();
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
-          return { ...getDefaultState(), ...parsed };
+          return {
+            activeTemplate: parsed.activeTemplate || def.activeTemplate,
+            lab_central: { ...def.lab_central, ...(parsed.lab_central || {}) },
+            endospermo: { ...def.endospermo, ...(parsed.endospermo || {}) }
+          };
         }
       } catch (e) {}
-      return getDefaultState();
+      return def;
     }
 
     function saveState() {
@@ -363,16 +431,21 @@
       } catch (e) {}
     }
 
+    function syncTabsUI() {
+      document.querySelectorAll('.template-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tpl === state.activeTemplate);
+      });
+    }
+
     function switchTemplate(tplKey) {
       state.activeTemplate = tplKey;
       saveState();
-      document.querySelectorAll('.template-tab').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.tpl === tplKey);
-      });
+      syncTabsUI();
       renderApp();
     }
 
-    function togglePunto(punto) {
+    /* ================= PLANTILLA 1: LABORATORIO CENTRAL ================= */
+    function toggleLabPunto(punto) {
       const tpl = state.lab_central;
       const idx = tpl.activePuntos.indexOf(punto);
       if (idx === -1) {
@@ -384,7 +457,7 @@
       renderApp();
     }
 
-    function removePunto(punto) {
+    function removeLabPunto(punto) {
       const tpl = state.lab_central;
       tpl.activePuntos = tpl.activePuntos.filter(p => p !== punto);
       delete tpl.values[punto];
@@ -407,7 +480,6 @@
       const colorLines = [];
       const viscLines = [];
 
-      // Siempre recorre en el orden fijo de la plantilla (1, 2, 6, 7, 8, 9, 10, 11)
       LAB_PUNTOS.forEach(p => {
         const item = vals[p];
         if (!item) return;
@@ -449,28 +521,13 @@
       return sections[0] + '\n\n\n' + sections.slice(1).join('\n\n');
     }
 
-    function getCurrentMessage() {
-      if (state.activeTemplate === 'lab_central') {
-        return buildLabCentralMessage();
-      }
-      return '';
-    }
-
-    function updatePreviewOnly() {
-      const box = document.getElementById('previewBox');
-      if (box) {
-        box.textContent = getCurrentMessage();
-      }
-    }
-
     function renderLabCentral() {
       const tpl = state.lab_central;
-      // Ordenar los puntos activos según el orden oficial
       const orderedActive = LAB_PUNTOS.filter(p => tpl.activePuntos.includes(p));
 
-      let pillsHtml = LAB_PUNTOS.map(p => {
+      const pillsHtml = LAB_PUNTOS.map(p => {
         const isActive = tpl.activePuntos.includes(p);
-        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="togglePunto('${p}')">${p}</button>`;
+        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="toggleLabPunto('${p}')">${p}</button>`;
       }).join('');
 
       let cardsHtml = '';
@@ -483,7 +540,7 @@
             <div class="card punto-card">
               <div class="punto-header">
                 <span class="punto-badge">Muestra #${p}</span>
-                <button type="button" class="btn-remove" onclick="removePunto('${p}')">Quitar</button>
+                <button type="button" class="btn-remove" onclick="removeLabPunto('${p}')">Quitar</button>
               </div>
 
               <div class="field-group">
@@ -528,10 +585,203 @@
       `;
     }
 
+    /* ================= PLANTILLA 2: ENDOSPERMO ================= */
+    function getAllEndoPuntos() {
+      return [...ENDO_BASE_PUNTOS, ...(state.endospermo.customPuntos || [])];
+    }
+
+    function updateEndoHora(val) {
+      state.endospermo.hora = val;
+      saveState();
+      updatePreviewOnly();
+    }
+
+    function setEndoHoraActual() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      state.endospermo.hora = `${hh}:${mm}`;
+      saveState();
+      renderApp();
+    }
+
+    function toggleEndoPunto(punto) {
+      const tpl = state.endospermo;
+      const idx = tpl.activePuntos.indexOf(punto);
+      if (idx === -1) {
+        tpl.activePuntos.push(punto);
+        if (!tpl.values[punto]) {
+          tpl.values[punto] = { g: '', h: '', tipo: 'Blanco' };
+        }
+      } else {
+        tpl.activePuntos.splice(idx, 1);
+      }
+      saveState();
+      renderApp();
+    }
+
+    function addCustomEndoPunto() {
+      const raw = prompt('Escribe el código del punto (ej. P7, P8):');
+      if (!raw) return;
+      const code = raw.trim().toUpperCase();
+      if (!code) return;
+
+      const all = getAllEndoPuntos();
+      if (!all.includes(code)) {
+        state.endospermo.customPuntos.push(code);
+      }
+      if (!state.endospermo.activePuntos.includes(code)) {
+        state.endospermo.activePuntos.push(code);
+      }
+      if (!state.endospermo.values[code]) {
+        state.endospermo.values[code] = { g: '', h: '', tipo: 'Blanco' };
+      }
+      saveState();
+      renderApp();
+    }
+
+    function removeEndoPunto(punto) {
+      const tpl = state.endospermo;
+      tpl.activePuntos = tpl.activePuntos.filter(p => p !== punto);
+      delete tpl.values[punto];
+      saveState();
+      renderApp();
+    }
+
+    function updateEndoValue(punto, field, val) {
+      if (!state.endospermo.values[punto]) {
+        state.endospermo.values[punto] = { g: '', h: '', tipo: 'Blanco' };
+      }
+      state.endospermo.values[punto][field] = val;
+      saveState();
+      if (field === 'tipo') {
+        renderApp();
+      } else {
+        updatePreviewOnly();
+      }
+    }
+
+    function buildEndospermoMessage() {
+      const tpl = state.endospermo;
+      const hora = (tpl.hora || '').trim() || '--:--';
+      const allPuntos = getAllEndoPuntos();
+      const lines = [];
+
+      allPuntos.forEach(p => {
+        if (!tpl.activePuntos.includes(p)) return;
+        const item = tpl.values[p];
+        if (!item) return;
+
+        const g = (item.g || '').trim();
+        const h = (item.h || '').trim();
+        if (g === '' && h === '') return;
+
+        const tipoTag = item.tipo ? ` _${item.tipo}_` : '';
+        lines.push(`${p}. ${g}/${h}${tipoTag}`);
+      });
+
+      let msg = `*LABORATORIO CENTRAL*\n\n*ENDOSPERMO*\n*Hora*: ${hora}\n\n*%G/%H*`;
+
+      if (lines.length === 0) {
+        return msg + '\n\n(Sin puntos cargados)';
+      }
+
+      return msg + '\n\n' + lines.join('\n\n');
+    }
+
+    function renderEndospermo() {
+      const tpl = state.endospermo;
+      const allPuntos = getAllEndoPuntos();
+      const orderedActive = allPuntos.filter(p => tpl.activePuntos.includes(p));
+
+      const pillsHtml = allPuntos.map(p => {
+        const isActive = tpl.activePuntos.includes(p);
+        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="toggleEndoPunto('${p}')">${p}</button>`;
+      }).join('') + `<button type="button" class="pill-btn add-custom" onclick="addCustomEndoPunto()">+ Otro</button>`;
+
+      let cardsHtml = '';
+      if (orderedActive.length === 0) {
+        cardsHtml = `<div class="card empty-hint">Selecciona arriba los puntos (ej. P3, P4) que vas a reportar.</div>`;
+      } else {
+        cardsHtml = orderedActive.map(p => {
+          const v = tpl.values[p] || { g: '', h: '', tipo: 'Blanco' };
+          return `
+            <div class="card punto-card">
+              <div class="punto-header">
+                <span class="punto-badge">Punto ${p}</span>
+                <button type="button" class="btn-remove" onclick="removeEndoPunto('${p}')">Quitar</button>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">%G / %H</label>
+                <div class="dual-input">
+                  <input type="text" inputmode="decimal" placeholder="%G (ej. 2.15)" value="${escapeAttr(v.g)}" oninput="updateEndoValue('${p}', 'g', this.value)" />
+                  <span class="slash-sep">/</span>
+                  <input type="text" inputmode="decimal" placeholder="%H (ej. 13.46)" value="${escapeAttr(v.h)}" oninput="updateEndoValue('${p}', 'h', this.value)" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">Tipo de maíz</label>
+                <div class="tipo-group">
+                  <button type="button" class="tipo-btn ${v.tipo === 'Blanco' ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', 'Blanco')">Blanco</button>
+                  <button type="button" class="tipo-btn ${v.tipo === 'Amarillo' ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', 'Amarillo')">Amarillo</button>
+                  <button type="button" class="tipo-btn ${v.tipo === '' ? 'active' : ''}" onclick="updateEndoValue('${p}', 'tipo', '')">Ninguno</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      return `
+        <div class="card">
+          <div class="section-title">Hora del reporte</div>
+          <div class="time-row">
+            <input type="time" value="${escapeAttr(tpl.hora)}" onchange="updateEndoHora(this.value)" oninput="updateEndoHora(this.value)" />
+            <button type="button" class="btn-now" onclick="setEndoHoraActual()">Ahora</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Puntos a reportar (oculta los vacíos)</div>
+          <div class="pills-grid">${pillsHtml}</div>
+        </div>
+
+        ${cardsHtml}
+
+        <div class="card">
+          <div class="section-title">Vista previa WhatsApp</div>
+          <div class="preview-box" id="previewBox">${escapeHtml(buildEndospermoMessage())}</div>
+        </div>
+      `;
+    }
+
+    /* ================= CONTROL GENERAL ================= */
+    function getCurrentMessage() {
+      if (state.activeTemplate === 'lab_central') {
+        return buildLabCentralMessage();
+      }
+      if (state.activeTemplate === 'endospermo') {
+        return buildEndospermoMessage();
+      }
+      return '';
+    }
+
+    function updatePreviewOnly() {
+      const box = document.getElementById('previewBox');
+      if (box) {
+        box.textContent = getCurrentMessage();
+      }
+    }
+
     function renderApp() {
+      syncTabsUI();
       const container = document.getElementById('appContainer');
       if (state.activeTemplate === 'lab_central') {
         container.innerHTML = renderLabCentral();
+      } else if (state.activeTemplate === 'endospermo') {
+        container.innerHTML = renderEndospermo();
       }
     }
 
@@ -539,6 +789,16 @@
       if (!confirm('¿Borrar todos los datos cargados en esta plantilla?')) return;
       if (state.activeTemplate === 'lab_central') {
         state.lab_central = { activePuntos: [], values: {} };
+      } else if (state.activeTemplate === 'endospermo') {
+        state.endospermo = {
+          hora: '',
+          customPuntos: state.endospermo.customPuntos || [],
+          activePuntos: ['P3', 'P4'],
+          values: {
+            P3: { g: '', h: '', tipo: 'Blanco' },
+            P4: { g: '', h: '', tipo: 'Blanco' }
+          }
+        };
       }
       saveState();
       renderApp();
