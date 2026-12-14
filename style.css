@@ -75,6 +75,8 @@ input.inp-outlier { border-color: var(--warn) !important; background: var(--warn
 .btn-fix { background: var(--warn); color: #fff; border: none; border-radius: 5px; padding: 4px 8px; font-size: .74rem; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .empty-hint { text-align: center; color: var(--muted); font-size: .88rem; padding: 18px 10px; }
 .preview-box { background: #e7f8ed; border: 1px solid #b7ebc8; border-radius: 10px; padding: 12px; font-family: monospace; font-size: .85rem; white-space: pre-wrap; word-break: break-word; color: #0f2918; line-height: 1.4; min-height: 80px; }
+.app-footer { max-width: 600px; margin: 0 auto; padding: 2px 14px 16px; text-align: center; font-size: .76rem; color: var(--muted); line-height: 1.45; }
+.app-footer strong { color: var(--primary); font-weight: 700; }
 .bottom-bar { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e2e8f0; padding: 10px 14px; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; z-index: 20; }
 .btn-action { border: none; border-radius: 10px; padding: 12px; font-size: .92rem; font-weight: 700; cursor: pointer; }
 .btn-copy { background: #e2e8f0; color: var(--text); }
