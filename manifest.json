@@ -1,0 +1,16 @@
+{
+  "name": "Reportes Rápidos WhatsApp",
+  "short_name": "Reportes WA",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f3f5f8",
+  "theme_color": "#00338d",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/733/733585.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
