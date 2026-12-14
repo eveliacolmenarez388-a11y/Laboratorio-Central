@@ -12,6 +12,7 @@ const ENDO_TIPOS = [
 ];
 const LAM_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5'];
 const HOJUELA_LINEAS = ['L1', 'L2'];
+const HIERRO_PUNTOS = ['H1', 'H2', 'H3'];
 
 const RANGES = {
   h: { min: 6, max: 18, label: '%H' },
@@ -19,7 +20,8 @@ const RANGES = {
   l: { min: 70, max: 95, label: 'Color *L' },
   b: { min: 5, max: 25, label: 'Color *b' },
   visc: { min: 40, max: 220, label: 'Viscosidad' },
-  malla: { min: 0, max: 100, label: 'Malla' }
+  malla: { min: 0, max: 100, label: 'Malla' },
+  hierro: { min: 40, max: 80, label: 'Hierro (ppm)' }
 };
 
 let deferredPrompt = null;
@@ -54,7 +56,8 @@ function defaultState() {
     lab_central: { activePuntos: ['11'], values: {} },
     endospermo: { hora: '', activePuntos: ['P3', 'P4'], values: { P2: { tipo: 'Blanco' }, P3: { tipo: 'Blanco' }, P4: { tipo: 'Blanco' } } },
     laminacion: { hora: '', activeLineas: ['L1', 'L4', 'L5'], values: {} },
-    hojuela: { activeLineas: ['L2'], values: {} }
+    hojuela: { activeLineas: ['L2'], values: {} },
+    hierro: { activePuntos: ['H1', 'H2', 'H3'], values: {} }
   };
 }
 
@@ -70,12 +73,15 @@ function loadState() {
     lam.activeLineas = (lam.activeLineas || []).filter(x => LAM_LINEAS.includes(x));
     const hoj = { ...def.hojuela, ...(p.hojuela || {}) };
     hoj.activeLineas = (hoj.activeLineas || []).filter(x => HOJUELA_LINEAS.includes(x));
+    const hie = { ...def.hierro, ...(p.hierro || {}) };
+    hie.activePuntos = (hie.activePuntos || []).filter(x => HIERRO_PUNTOS.includes(x));
     return {
       activeTemplate: p.activeTemplate || def.activeTemplate,
       lab_central: { ...def.lab_central, ...(p.lab_central || {}) },
       endospermo: endo,
       laminacion: lam,
-      hojuela: hoj
+      hojuela: hoj,
+      hierro: hie
     };
   } catch (e) { return def; }
 }
@@ -153,7 +159,7 @@ function checkOutlier(type, raw) {
   }
   const msg = fix
     ? `⚠️ ${cfg.label} atípico (${s}). ¿Quisiste decir ${fix}?`
-    : `⚠️ ${cfg.label} fuera de rango usual (${cfg.min}–${cfg.max})`;
+    : `⚠️ ${cfg.label} fuera de especificación (${cfg.min}–${cfg.max})`;
   return { msg, fix };
 }
 
@@ -197,6 +203,10 @@ function refreshAlerts() {
       evalGroup('hojuela', l, 'hg', [['h', 'h'], ['g', 'g']]);
       evalGroup('hojuela', l, 'mallas', [['m35', 'malla', 'M#3.5'], ['m6', 'malla', 'M#6'], ['m80', 'malla', 'M#80'], ['fondo', 'malla', 'Fondo']]);
     });
+  } else if (t === 'hierro') {
+    state.hierro.activePuntos.forEach(p => {
+      evalGroup('hierro', p, 'val', [['val', 'hierro']]);
+    });
   }
 }
 
@@ -239,6 +249,11 @@ function collectOutliers() {
       check(`Laminación ${l.slice(1)} (M#6)`, 'malla', v.m6);
       check(`Laminación ${l.slice(1)} (M#80)`, 'malla', v.m80);
       check(`Laminación ${l.slice(1)} (Fondo)`, 'malla', v.fondo);
+    });
+  } else if (t === 'hierro') {
+    HIERRO_PUNTOS.filter(p => state.hierro.activePuntos.includes(p)).forEach(p => {
+      const v = state.hierro.values[p] || {};
+      check(`${p} (Hierro)`, 'hierro', v.val);
     });
   }
   return list;
@@ -495,12 +510,51 @@ function renderHojuela() {
   return `<div class="card"><div class="section-title">Laminación a reportar (L1 - L2)</div><div class="pills-grid cols-2">${pills}</div></div>${cards}`;
 }
 
+/* --- 5. DETERMINACIÓN DE HIERRO --- */
+function msgHierro() {
+  const { activePuntos, values } = state.hierro;
+  const lines = [];
+  HIERRO_PUNTOS.forEach(p => {
+    if (!activePuntos.includes(p) || !values[p]) return;
+    const v = values[p];
+    const val = (v.val || '').trim();
+    if (!val) return;
+    lines.push(`${p}. ${val}${v.st || ''}`);
+  });
+  const head = `*LABORATORIO CENTRAL*\n\n\n *_Determinación de Hierro._*\n\nResultados:\n\n_Especificación: 40 - 80 ppm_\n\n*MOLIENDA*`;
+  return lines.length ? head + '\n\n' + lines.join('\n') : head + '\n\n(Sin datos cargados)';
+}
+
+function renderHierro() {
+  const { activePuntos, values } = state.hierro;
+  const active = HIERRO_PUNTOS.filter(p => activePuntos.includes(p));
+  const pills = HIERRO_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('hierro','activePuntos','${p}')">${p}</button>`).join('');
+  const cards = !active.length
+    ? `<div class="card empty-hint">Selecciona arriba H1, H2 o H3 para cargar los resultados.</div>`
+    : active.map(p => {
+      const v = values[p] || {};
+      return `<div class="card punto-card">
+        <div class="punto-header"><span class="punto-badge">Molienda ${p}</span><button type="button" class="btn-remove" onclick="removeItem('hierro','activePuntos','${p}')">Quitar</button></div>
+        <div class="field-group">
+          <label class="field-label">Resultado Hierro (40 - 80 ppm)</label>
+          <div class="input-status">
+            <input id="inp_hierro_${p}_val" type="text" inputmode="decimal" placeholder="Ej. 49.05" value="${esc(v.val)}" oninput="setVal('hierro','${p}','val',this.value)" />
+            ${statusPicker('hierro', p, 'st', v.st || '')}
+          </div>
+          <div class="outlier-box" id="warn_hierro_${p}_val"></div>
+        </div>
+      </div>`;
+    }).join('');
+  return `<div class="card"><div class="section-title">Puntos de Molienda (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
+}
+
 /* --- GENERAL --- */
 function getMessage() {
   if (state.activeTemplate === 'lab_central') return msgLabCentral();
   if (state.activeTemplate === 'endospermo') return msgEndospermo();
   if (state.activeTemplate === 'laminacion') return msgLaminacion();
-  return msgHojuela();
+  if (state.activeTemplate === 'hojuela') return msgHojuela();
+  return msgHierro();
 }
 
 function updatePreview() {
@@ -518,7 +572,8 @@ function renderApp() {
   if (state.activeTemplate === 'lab_central') body = renderLabCentral();
   else if (state.activeTemplate === 'endospermo') body = renderEndospermo();
   else if (state.activeTemplate === 'laminacion') body = renderLaminacion();
-  else body = renderHojuela();
+  else if (state.activeTemplate === 'hojuela') body = renderHojuela();
+  else body = renderHierro();
   document.getElementById('appContainer').innerHTML = body + `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
   refreshAlerts();
 }
