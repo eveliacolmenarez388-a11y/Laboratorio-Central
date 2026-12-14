@@ -1,0 +1,435 @@
+const STORAGE_KEY = 'wa_plantillas_v1';
+const EMOJIS = ['❌', '⚠️', '✅'];
+const LAB_PUNTOS = ['1', '2', '6', '7', '8', '9', '10', '11'];
+const LAB_LABELS = { '1': 'Rov 1', '2': 'Rov 2', '6': 'Sig 6', '7': 'Sig 7', '8': 'Sig 8', '9': 'Sig 9', '10': 'Sig 10', '11': 'Sig 11' };
+const ENDO_PUNTOS = ['P2', 'P3', 'P4'];
+const ENDO_TIPOS = [
+  { v: 'Blanco', l: 'Blanco' },
+  { v: 'Amarillo', l: 'Amarillo' },
+  { v: 'Mezcla', l: 'Mezcla' },
+  { v: 'Integral', l: 'Integral' },
+  { v: '', l: 'Ninguno' }
+];
+const LAM_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5'];
+const HOJUELA_LINEAS = ['L1', 'L2'];
+
+let deferredPrompt = null;
+let state = loadState();
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+});
+
+if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+  window.addEventListener('DOMContentLoaded', () => {
+    const b = document.getElementById('btnInstall');
+    if (b) b.style.display = 'none';
+  });
+}
+
+async function triggerInstall() {
+  if (deferredPrompt) {
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt = null;
+  } else {
+    document.getElementById('installModal').classList.add('open');
+  }
+}
+function closeInstallModal() { document.getElementById('installModal').classList.remove('open'); }
+
+function defaultState() {
+  return {
+    activeTemplate: 'lab_central',
+    lab_central: { activePuntos: ['11'], values: {} },
+    endospermo: { hora: '', activePuntos: ['P3', 'P4'], values: { P2: { tipo: 'Blanco' }, P3: { tipo: 'Blanco' }, P4: { tipo: 'Blanco' } } },
+    laminacion: { hora: '', activeLineas: ['L1', 'L4', 'L5'], values: {} },
+    hojuela: { activeLineas: ['L2'], values: {} }
+  };
+}
+
+function loadState() {
+  const def = defaultState();
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return def;
+    const p = JSON.parse(raw);
+    const endo = { ...def.endospermo, ...(p.endospermo || {}) };
+    endo.activePuntos = (endo.activePuntos || []).filter(x => ENDO_PUNTOS.includes(x));
+    const lam = { ...def.laminacion, ...(p.laminacion || {}) };
+    lam.activeLineas = (lam.activeLineas || []).filter(x => LAM_LINEAS.includes(x));
+    const hoj = { ...def.hojuela, ...(p.hojuela || {}) };
+    hoj.activeLineas = (hoj.activeLineas || []).filter(x => HOJUELA_LINEAS.includes(x));
+    return {
+      activeTemplate: p.activeTemplate || def.activeTemplate,
+      lab_central: { ...def.lab_central, ...(p.lab_central || {}) },
+      endospermo: endo,
+      laminacion: lam,
+      hojuela: hoj
+    };
+  } catch (e) { return def; }
+}
+
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+}
+
+function switchTemplate(tpl) {
+  state.activeTemplate = tpl;
+  saveState();
+  renderApp();
+}
+
+function nowHHMM() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+function setHoraNow(tpl) {
+  state[tpl].hora = nowHHMM();
+  saveState();
+  renderApp();
+}
+
+function setHoraVal(tpl, val) {
+  state[tpl].hora = val;
+  saveState();
+  updatePreview();
+}
+
+function toggleItem(tpl, listKey, id) {
+  const arr = state[tpl][listKey];
+  const idx = arr.indexOf(id);
+  if (idx === -1) {
+    arr.push(id);
+    if (tpl === 'endospermo' && !state.endospermo.values[id]) {
+      state.endospermo.values[id] = { tipo: 'Blanco' };
+    }
+  } else {
+    arr.splice(idx, 1);
+  }
+  saveState();
+  renderApp();
+}
+
+function removeItem(tpl, listKey, id) {
+  state[tpl][listKey] = state[tpl][listKey].filter(x => x !== id);
+  delete state[tpl].values[id];
+  saveState();
+  renderApp();
+}
+
+function setVal(tpl, id, field, val, reRender = false) {
+  if (!state[tpl].values[id]) state[tpl].values[id] = {};
+  state[tpl].values[id][field] = val;
+  saveState();
+  if (reRender) { renderApp(); return; }
+  if (tpl === 'hojuela') updateMallasBadge(id);
+  updatePreview();
+}
+
+function statusPicker(tpl, id, field, cur, sz = '') {
+  return `<div class="st-grp ${sz}">` + EMOJIS.map(em => {
+    const cls = cur === em ? (em === '❌' ? 'err' : em === '⚠️' ? 'warn' : 'ok') : '';
+    return `<button type="button" class="st-btn ${cls}" onclick="setStatus(this,'${tpl}','${id}','${field}','${em}')">${em}</button>`;
+  }).join('') + `</div>`;
+}
+
+function setStatus(btn, tpl, id, field, em) {
+  if (!state[tpl].values[id]) state[tpl].values[id] = {};
+  const next = state[tpl].values[id][field] === em ? '' : em;
+  state[tpl].values[id][field] = next;
+  saveState();
+  btn.parentElement.querySelectorAll('.st-btn').forEach(b => {
+    b.className = 'st-btn' + (b.textContent === next ? (next === '❌' ? ' err' : next === '⚠️' ? ' warn' : ' ok') : '');
+  });
+  updatePreview();
+}
+
+/* --- 1. LAB CENTRAL --- */
+function msgLabCentral() {
+  const { activePuntos, values } = state.lab_central;
+  const hg = [], col = [], visc = [];
+  LAB_PUNTOS.forEach(p => {
+    if (!activePuntos.includes(p) || !values[p]) return;
+    const v = values[p];
+    const h = (v.h || '').trim(), g = (v.g || '').trim();
+    if (h || g) hg.push(`${p}. ${h}/${g}${v.hgSt || ''}`);
+    const l = (v.l || '').trim(), b = (v.b || '').trim();
+    if (l || b) col.push(`${p}. ${l}/${b}${v.colSt || ''}`);
+    const vi = (v.visc || '').trim();
+    if (vi) visc.push(`${p}. ${vi}${v.viscSt || ''}`);
+  });
+  const sec = ['*LABORATORIO CENTRAL*'];
+  if (hg.length) sec.push('*%H/%G*\n' + hg.join('\n'));
+  if (col.length) sec.push('*COLOR *L/*b*\n' + col.join('\n'));
+  if (visc.length) sec.push('*VISCOSIDAD*\n' + visc.join('\n'));
+  return sec.length === 1 ? sec[0] + '\n\n(Sin datos cargados)' : sec[0] + '\n\n\n' + sec.slice(1).join('\n\n');
+}
+
+function renderLabCentral() {
+  const { activePuntos, values } = state.lab_central;
+  const active = LAB_PUNTOS.filter(p => activePuntos.includes(p));
+  const pills = LAB_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('lab_central','activePuntos','${p}')">${LAB_LABELS[p]}</button>`).join('');
+  const cards = !active.length
+    ? `<div class="card empty-hint">Selecciona arriba los puntos (Rov / Sig) que vas a reportar.</div>`
+    : active.map(p => {
+      const v = values[p] || {};
+      return `<div class="card punto-card">
+        <div class="punto-header"><span class="punto-badge">${LAB_LABELS[p]}</span><button type="button" class="btn-remove" onclick="removeItem('lab_central','activePuntos','${p}')">Quitar</button></div>
+        <div class="field-group">
+          <div class="field-label"><span>%H / %G</span>${statusPicker('lab_central', p, 'hgSt', v.hgSt || '', 'compact')}</div>
+          <div class="dual-input">
+            <input type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('lab_central','${p}','h',this.value)" />
+            <span class="slash-sep">/</span>
+            <input type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('lab_central','${p}','g',this.value)" />
+          </div>
+        </div>
+        <div class="field-group">
+          <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('lab_central', p, 'colSt', v.colSt || '', 'compact')}</div>
+          <div class="dual-input">
+            <input type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('lab_central','${p}','l',this.value)" />
+            <span class="slash-sep">/</span>
+            <input type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('lab_central','${p}','b',this.value)" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">VISCOSIDAD</label>
+          <div class="input-status">
+            <input type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${esc(v.visc)}" oninput="setVal('lab_central','${p}','visc',this.value)" />
+            ${statusPicker('lab_central', p, 'viscSt', v.viscSt || '')}
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  return `<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`;
+}
+
+/* --- 2. ENDOSPERMO --- */
+function msgEndospermo() {
+  const { hora, activePuntos, values } = state.endospermo;
+  const lines = [];
+  ENDO_PUNTOS.forEach(p => {
+    if (!activePuntos.includes(p) || !values[p]) return;
+    const v = values[p];
+    const g = (v.g || '').trim(), h = (v.h || '').trim();
+    if (!g && !h) return;
+    const tipo = v.tipo ? ` _${v.tipo}_` : '';
+    lines.push(`${p}. ${g}/${h}${tipo}${v.st || ''}`);
+  });
+  const head = `*LABORATORIO CENTRAL*\n\n*ENDOSPERMO*\n*Hora*: ${(hora || '').trim() || '--:--'}\n\n*%G/%H*`;
+  return lines.length ? head + '\n\n' + lines.join('\n\n') : head + '\n\n(Sin puntos cargados)';
+}
+
+function renderEndospermo() {
+  const { hora, activePuntos, values } = state.endospermo;
+  const active = ENDO_PUNTOS.filter(p => activePuntos.includes(p));
+  const pills = ENDO_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('endospermo','activePuntos','${p}')">${p}</button>`).join('');
+  const cards = !active.length
+    ? `<div class="card empty-hint">Selecciona arriba los puntos (P2, P3, P4) a reportar.</div>`
+    : active.map(p => {
+      const v = values[p] || { tipo: 'Blanco' };
+      const tipos = ENDO_TIPOS.map(t => `<button type="button" class="tipo-btn ${(v.tipo ?? 'Blanco') === t.v ? 'active' : ''}" onclick="setVal('endospermo','${p}','tipo','${t.v}',true)">${t.l}</button>`).join('');
+      return `<div class="card punto-card">
+        <div class="punto-header"><span class="punto-badge">Punto ${p}</span><button type="button" class="btn-remove" onclick="removeItem('endospermo','activePuntos','${p}')">Quitar</button></div>
+        <div class="field-group">
+          <div class="field-label"><span>%G / %H</span>${statusPicker('endospermo', p, 'st', v.st || '', 'compact')}</div>
+          <div class="dual-input">
+            <input type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('endospermo','${p}','g',this.value)" />
+            <span class="slash-sep">/</span>
+            <input type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('endospermo','${p}','h',this.value)" />
+          </div>
+        </div>
+        <div class="field-group"><label class="field-label">Tipo de maíz</label><div class="tipo-group">${tipos}</div></div>
+      </div>`;
+    }).join('');
+  return `<div class="card"><div class="section-title">Hora del reporte</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('endospermo',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('endospermo')">Ahora</button></div></div>
+    <div class="card"><div class="section-title">Puntos a reportar (P2 - P4)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
+}
+
+/* --- 3. LAMINACIÓN --- */
+function msgLaminacion() {
+  const { hora, activeLineas, values } = state.laminacion;
+  const hArr = [], cArr = [], vArr = [];
+  LAM_LINEAS.forEach(l => {
+    if (!activeLineas.includes(l) || !values[l]) return;
+    const v = values[l];
+    if ((v.h || '').trim()) hArr.push(`${l}. ${v.h.trim()}${v.hSt || ''}`);
+    const cl = (v.l || '').trim(), cb = (v.b || '').trim();
+    if (cl || cb) cArr.push(`${l}. ${cl}/${cb}${v.cSt || ''}`);
+    if ((v.visc || '').trim()) vArr.push(`${l}. ${v.visc.trim()}${v.vSt || ''}`);
+  });
+  const head = `*LABORATORIO CENTRAL*\n\n*LAMINACIÓN*\n\nHora: ${(hora || '').trim() || '--:--'}`;
+  const blocks = [];
+  if (hArr.length) blocks.push(`*%H*\n\n${hArr.join('\n')}`);
+  if (cArr.length) blocks.push(`*COLOR *L/*b*\n\n${cArr.join('\n')}`);
+  if (vArr.length) blocks.push(`${blocks.length ? '\n' : ''}*VISCOSIDAD*\n\n${vArr.join('\n')}`);
+  return blocks.length ? head + '\n\n' + blocks.join('\n\n') : head + '\n\n(Sin datos cargados)';
+}
+
+function renderLaminacion() {
+  const { hora, activeLineas, values } = state.laminacion;
+  const active = LAM_LINEAS.filter(l => activeLineas.includes(l));
+  const pills = LAM_LINEAS.map(l => `<button type="button" class="pill-btn ${activeLineas.includes(l) ? 'active' : ''}" onclick="toggleItem('laminacion','activeLineas','${l}')">${l}</button>`).join('');
+  const cards = !active.length
+    ? `<div class="card empty-hint">Selecciona arriba Laminación 1 a 5 para reportar.</div>`
+    : active.map(l => {
+      const v = values[l] || {};
+      return `<div class="card punto-card">
+        <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('laminacion','activeLineas','${l}')">Quitar</button></div>
+        <div class="field-group">
+          <label class="field-label">%H</label>
+          <div class="input-status"><input type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${esc(v.h)}" oninput="setVal('laminacion','${l}','h',this.value)" />${statusPicker('laminacion', l, 'hSt', v.hSt || '')}</div>
+        </div>
+        <div class="field-group">
+          <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('laminacion', l, 'cSt', v.cSt || '', 'compact')}</div>
+          <div class="dual-input">
+            <input type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('laminacion','${l}','l',this.value)" />
+            <span class="slash-sep">/</span>
+            <input type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('laminacion','${l}','b',this.value)" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">VISCOSIDAD</label>
+          <div class="input-status"><input type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${esc(v.visc)}" oninput="setVal('laminacion','${l}','visc',this.value)" />${statusPicker('laminacion', l, 'vSt', v.vSt || '')}</div>
+        </div>
+      </div>`;
+    }).join('');
+  return `<div class="card"><div class="section-title">Hora del reporte</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('laminacion',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('laminacion')">Ahora</button></div></div>
+    <div class="card"><div class="section-title">Laminación a reportar (L1 - L5)</div><div class="pills-grid">${pills}</div></div>${cards}`;
+}
+
+/* --- 4. HOJUELA CERVECERA --- */
+function mallasSum(v) {
+  let s = 0, ok = false;
+  ['m35', 'm6', 'm80', 'fondo'].forEach(k => {
+    const n = Number((v[k] || '').trim().replace(',', '.'));
+    if ((v[k] || '').trim() !== '' && !isNaN(n)) { s += n; ok = true; }
+  });
+  return { ok, s };
+}
+
+function updateMallasBadge(l) {
+  const b = document.getElementById('sum_' + l);
+  if (!b) return;
+  const { ok, s } = mallasSum(state.hojuela.values[l] || {});
+  b.textContent = ok ? `Suma: ${s.toFixed(2)}%` : 'Suma: 0.00%';
+  b.classList.toggle('ok', ok && Math.abs(s - 100) <= 0.15);
+}
+
+function msgHojuela() {
+  const { activeLineas, values } = state.hojuela;
+  const blocks = [];
+  HOJUELA_LINEAS.forEach(l => {
+    if (!activeLineas.includes(l) || !values[l]) return;
+    const v = values[l];
+    const h = (v.h || '').trim(), g = (v.g || '').trim();
+    const m = [];
+    if ((v.m35 || '').trim()) m.push(`M#3.5: ${v.m35.trim()}${v.m35St || ''}`);
+    if ((v.m6 || '').trim()) m.push(`M#6:  ${v.m6.trim()}${v.m6St || ''}`);
+    if ((v.m80 || '').trim()) m.push(`M#80: ${v.m80.trim()}${v.m80St || ''}`);
+    if ((v.fondo || '').trim()) m.push(`Fondo: ${v.fondo.trim()}${v.fondoSt || ''}`);
+    if ((h || g) && m.length) blocks.push(`${l}.  ${h}/${g}${v.hgSt || ''}\n\n${m.join('\n')}`);
+    else if (h || g) blocks.push(`${l}.  ${h}/${g}${v.hgSt || ''}`);
+    else if (m.length) blocks.push(`${l}.\n\n${m.join('\n')}`);
+  });
+  const head = `*LABORATORIO CENTRAL* \n\n*HOJUELA CERVECERA*\n\n\n*%H/%G*`;
+  return blocks.length ? head + '\n \n' + blocks.join('\n\n') : head + '\n \n(Sin datos cargados)';
+}
+
+function renderHojuela() {
+  const { activeLineas, values } = state.hojuela;
+  const active = HOJUELA_LINEAS.filter(l => activeLineas.includes(l));
+  const pills = HOJUELA_LINEAS.map(l => `<button type="button" class="pill-btn ${activeLineas.includes(l) ? 'active' : ''}" onclick="toggleItem('hojuela','activeLineas','${l}')">Laminación ${l.slice(1)}</button>`).join('');
+  const mFields = [['m35', 'M#3.5'], ['m6', 'M#6'], ['m80', 'M#80'], ['fondo', 'Fondo']];
+  const cards = !active.length
+    ? `<div class="card empty-hint">Selecciona arriba Laminación 1 o Laminación 2.</div>`
+    : active.map(l => {
+      const v = values[l] || {};
+      const { ok, s } = mallasSum(v);
+      const mHtml = mFields.map(([k, lbl]) => `<div class="malla-item">
+        <div class="malla-top"><span>${lbl}</span>${statusPicker('hojuela', l, k + 'St', v[k + 'St'] || '', 'mini')}</div>
+        <input type="text" inputmode="decimal" placeholder="0.0" value="${esc(v[k])}" oninput="setVal('hojuela','${l}','${k}',this.value)" />
+      </div>`).join('');
+      return `<div class="card punto-card">
+        <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('hojuela','activeLineas','${l}')">Quitar</button></div>
+        <div class="field-group">
+          <div class="field-label"><span>%H / %G</span>${statusPicker('hojuela', l, 'hgSt', v.hgSt || '', 'compact')}</div>
+          <div class="dual-input">
+            <input type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('hojuela','${l}','h',this.value)" />
+            <span class="slash-sep">/</span>
+            <input type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('hojuela','${l}','g',this.value)" />
+          </div>
+        </div>
+        <div class="field-group">
+          <label class="field-label"><span>Granulometría (Mallas)</span><span class="sum-badge ${ok && Math.abs(s - 100) <= 0.15 ? 'ok' : ''}" id="sum_${l}">${ok ? `Suma: ${s.toFixed(2)}%` : 'Suma: 0.00%'}</span></label>
+          <div class="mallas-grid">${mHtml}</div>
+        </div>
+      </div>`;
+    }).join('');
+  return `<div class="card"><div class="section-title">Laminación a reportar (L1 - L2)</div><div class="pills-grid cols-2">${pills}</div></div>${cards}`;
+}
+
+/* --- GENERAL --- */
+function getMessage() {
+  if (state.activeTemplate === 'lab_central') return msgLabCentral();
+  if (state.activeTemplate === 'endospermo') return msgEndospermo();
+  if (state.activeTemplate === 'laminacion') return msgLaminacion();
+  return msgHojuela();
+}
+
+function updatePreview() {
+  const b = document.getElementById('previewBox');
+  if (b) b.textContent = getMessage();
+}
+
+function renderApp() {
+  document.querySelectorAll('.template-tab').forEach(btn => {
+    const act = btn.dataset.tpl === state.activeTemplate;
+    btn.classList.toggle('active', act);
+    if (act) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  });
+  let body = '';
+  if (state.activeTemplate === 'lab_central') body = renderLabCentral();
+  else if (state.activeTemplate === 'endospermo') body = renderEndospermo();
+  else if (state.activeTemplate === 'laminacion') body = renderLaminacion();
+  else body = renderHojuela();
+  document.getElementById('appContainer').innerHTML = body + `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
+}
+
+function clearCurrent() {
+  if (!confirm('¿Borrar los datos de esta plantilla?')) return;
+  const def = defaultState();
+  state[state.activeTemplate] = def[state.activeTemplate];
+  saveState();
+  renderApp();
+}
+
+function copyMessage() {
+  const t = getMessage();
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => showToast('Mensaje copiado'));
+  else {
+    const a = document.createElement('textarea');
+    a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); document.body.removeChild(a);
+    showToast('Mensaje copiado');
+  }
+}
+
+function sendWhatsApp() {
+  window.open('https://wa.me/?text=' + encodeURIComponent(getMessage()), '_blank');
+}
+
+function showToast(m) {
+  const t = document.getElementById('toast');
+  t.textContent = m; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+function esc(s) { return String(s || '').replace(/"/g, '&quot;'); }
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+renderApp();
