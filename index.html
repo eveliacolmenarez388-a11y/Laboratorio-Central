@@ -19,6 +19,7 @@
       --muted: #64748b;
       --border: #cbd5e1;
       --danger: #dc2626;
+      --danger-bg: #fee2e2;
     }
 
     * {
@@ -205,6 +206,31 @@
       gap: 6px;
     }
 
+    .visc-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-flag {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1.5px solid var(--border);
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .btn-flag.active {
+      background: var(--danger-bg);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
     .time-row {
       display: grid;
       grid-template-columns: 1fr auto;
@@ -371,6 +397,9 @@
       <button class="template-tab" data-tpl="endospermo" onclick="switchTemplate('endospermo')">
         Endospermo
       </button>
+      <button class="template-tab" data-tpl="laminacion" onclick="switchTemplate('laminacion')">
+        Laminación
+      </button>
     </div>
   </header>
 
@@ -387,12 +416,13 @@
     const STORAGE_KEY = 'wa_plantillas_v1';
     const LAB_PUNTOS = ['1', '2', '6', '7', '8', '9', '10', '11'];
     const ENDO_BASE_PUNTOS = ['P1', 'P2', 'P3', 'P4', 'P5', 'P6'];
+    const LAM_BASE_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5', 'L6'];
 
     let state = loadState();
 
     function getDefaultState() {
       return {
-        activeTemplate: 'endospermo',
+        activeTemplate: 'laminacion',
         lab_central: {
           activePuntos: ['11'],
           values: {}
@@ -405,6 +435,12 @@
             P3: { g: '', h: '', tipo: 'Blanco' },
             P4: { g: '', h: '', tipo: 'Blanco' }
           }
+        },
+        laminacion: {
+          hora: '',
+          customLineas: [],
+          activeLineas: ['L1', 'L4', 'L5'],
+          values: {}
         }
       };
     }
@@ -418,7 +454,8 @@
           return {
             activeTemplate: parsed.activeTemplate || def.activeTemplate,
             lab_central: { ...def.lab_central, ...(parsed.lab_central || {}) },
-            endospermo: { ...def.endospermo, ...(parsed.endospermo || {}) }
+            endospermo: { ...def.endospermo, ...(parsed.endospermo || {}) },
+            laminacion: { ...def.laminacion, ...(parsed.laminacion || {}) }
           };
         }
       } catch (e) {}
@@ -442,6 +479,13 @@
       saveState();
       syncTabsUI();
       renderApp();
+    }
+
+    function getNowHHMM() {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      return `${hh}:${mm}`;
     }
 
     /* ================= PLANTILLA 1: LABORATORIO CENTRAL ================= */
@@ -597,10 +641,7 @@
     }
 
     function setEndoHoraActual() {
-      const now = new Date();
-      const hh = String(now.getHours()).padStart(2, '0');
-      const mm = String(now.getMinutes()).padStart(2, '0');
-      state.endospermo.hora = `${hh}:${mm}`;
+      state.endospermo.hora = getNowHHMM();
       saveState();
       renderApp();
     }
@@ -680,7 +721,7 @@
         lines.push(`${p}. ${g}/${h}${tipoTag}`);
       });
 
-      let msg = `*LABORATORIO CENTRAL*\n\n*ENDOSPERMO*\n*Hora*: ${hora}\n\n*%G/%H*`;
+      const msg = `*LABORATORIO CENTRAL*\n\n*ENDOSPERMO*\n*Hora*: ${hora}\n\n*%G/%H*`;
 
       if (lines.length === 0) {
         return msg + '\n\n(Sin puntos cargados)';
@@ -757,6 +798,203 @@
       `;
     }
 
+    /* ================= PLANTILLA 3: LAMINACIÓN ================= */
+    function getAllLamLineas() {
+      return [...LAM_BASE_LINEAS, ...(state.laminacion.customLineas || [])];
+    }
+
+    function updateLamHora(val) {
+      state.laminacion.hora = val;
+      saveState();
+      updatePreviewOnly();
+    }
+
+    function setLamHoraActual() {
+      state.laminacion.hora = getNowHHMM();
+      saveState();
+      renderApp();
+    }
+
+    function toggleLamLinea(linea) {
+      const tpl = state.laminacion;
+      const idx = tpl.activeLineas.indexOf(linea);
+      if (idx === -1) {
+        tpl.activeLineas.push(linea);
+      } else {
+        tpl.activeLineas.splice(idx, 1);
+      }
+      saveState();
+      renderApp();
+    }
+
+    function addCustomLamLinea() {
+      const raw = prompt('Escribe el código de la línea (ej. L7, L8):');
+      if (!raw) return;
+      const code = raw.trim().toUpperCase();
+      if (!code) return;
+
+      const all = getAllLamLineas();
+      if (!all.includes(code)) {
+        state.laminacion.customLineas.push(code);
+      }
+      if (!state.laminacion.activeLineas.includes(code)) {
+        state.laminacion.activeLineas.push(code);
+      }
+      saveState();
+      renderApp();
+    }
+
+    function removeLamLinea(linea) {
+      const tpl = state.laminacion;
+      tpl.activeLineas = tpl.activeLineas.filter(l => l !== linea);
+      delete tpl.values[linea];
+      saveState();
+      renderApp();
+    }
+
+    function updateLamValue(linea, field, val) {
+      if (!state.laminacion.values[linea]) {
+        state.laminacion.values[linea] = { h: '', l: '', b: '', visc: '', flag: false };
+      }
+      state.laminacion.values[linea][field] = val;
+      saveState();
+      updatePreviewOnly();
+    }
+
+    function toggleLamFlag(linea) {
+      if (!state.laminacion.values[linea]) {
+        state.laminacion.values[linea] = { h: '', l: '', b: '', visc: '', flag: false };
+      }
+      state.laminacion.values[linea].flag = !state.laminacion.values[linea].flag;
+      saveState();
+      renderApp();
+    }
+
+    function buildLaminacionMessage() {
+      const tpl = state.laminacion;
+      const hora = (tpl.hora || '').trim() || '--:--';
+      const allLineas = getAllLamLineas();
+
+      const hLines = [];
+      const colorLines = [];
+      const viscLines = [];
+
+      allLineas.forEach(lin => {
+        if (!tpl.activeLineas.includes(lin)) return;
+        const item = tpl.values[lin];
+        if (!item) return;
+
+        const h = (item.h || '').trim();
+        if (h !== '') {
+          hLines.push(`${lin}. ${h}`);
+        }
+
+        const l = (item.l || '').trim();
+        const b = (item.b || '').trim();
+        if (l !== '' || b !== '') {
+          colorLines.push(`${lin}. ${l}/${b}`);
+        }
+
+        const visc = (item.visc || '').trim();
+        if (visc !== '') {
+          const mark = item.flag ? '❌' : '';
+          viscLines.push(`${lin}. ${visc}${mark}`);
+        }
+      });
+
+      const header = `*LABORATORIO CENTRAL*\n\n*LAMINACIÓN*\n\nHora: ${hora}`;
+      const blocks = [];
+
+      if (hLines.length > 0) {
+        blocks.push(`*%H*\n\n${hLines.join('\n')}`);
+      }
+      if (colorLines.length > 0) {
+        blocks.push(`*COLOR *L/*b*\n\n${colorLines.join('\n')}`);
+      }
+      if (viscLines.length > 0) {
+        const prefix = blocks.length > 0 ? '\n' : '';
+        blocks.push(`${prefix}*VISCOSIDAD*\n\n${viscLines.join('\n')}`);
+      }
+
+      if (blocks.length === 0) {
+        return header + '\n\n(Sin datos cargados)';
+      }
+
+      return header + '\n\n' + blocks.join('\n\n');
+    }
+
+    function renderLaminacion() {
+      const tpl = state.laminacion;
+      const allLineas = getAllLamLineas();
+      const orderedActive = allLineas.filter(l => tpl.activeLineas.includes(l));
+
+      const pillsHtml = allLineas.map(l => {
+        const isActive = tpl.activeLineas.includes(l);
+        return `<button type="button" class="pill-btn ${isActive ? 'active' : ''}" onclick="toggleLamLinea('${l}')">${l}</button>`;
+      }).join('') + `<button type="button" class="pill-btn add-custom" onclick="addCustomLamLinea()">+ Otra</button>`;
+
+      let cardsHtml = '';
+      if (orderedActive.length === 0) {
+        cardsHtml = `<div class="card empty-hint">Selecciona arriba las líneas (ej. L1, L4, L5) que vas a reportar.</div>`;
+      } else {
+        cardsHtml = orderedActive.map(lin => {
+          const v = tpl.values[lin] || { h: '', l: '', b: '', visc: '', flag: false };
+          return `
+            <div class="card punto-card">
+              <div class="punto-header">
+                <span class="punto-badge">Línea ${lin}</span>
+                <button type="button" class="btn-remove" onclick="removeLamLinea('${lin}')">Quitar</button>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">%H</label>
+                <input type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${escapeAttr(v.h)}" oninput="updateLamValue('${lin}', 'h', this.value)" />
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">COLOR *L / *b</label>
+                <div class="dual-input">
+                  <input type="text" inputmode="decimal" placeholder="*L (ej. 85.27)" value="${escapeAttr(v.l)}" oninput="updateLamValue('${lin}', 'l', this.value)" />
+                  <span class="slash-sep">/</span>
+                  <input type="text" inputmode="decimal" placeholder="*b (ej. 14.43)" value="${escapeAttr(v.b)}" oninput="updateLamValue('${lin}', 'b', this.value)" />
+                </div>
+              </div>
+
+              <div class="field-group">
+                <label class="field-label">VISCOSIDAD</label>
+                <div class="visc-row">
+                  <input type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${escapeAttr(v.visc)}" oninput="updateLamValue('${lin}', 'visc', this.value)" />
+                  <button type="button" class="btn-flag ${v.flag ? 'active' : ''}" onclick="toggleLamFlag('${lin}')">❌</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      return `
+        <div class="card">
+          <div class="section-title">Hora del reporte</div>
+          <div class="time-row">
+            <input type="time" value="${escapeAttr(tpl.hora)}" onchange="updateLamHora(this.value)" oninput="updateLamHora(this.value)" />
+            <button type="button" class="btn-now" onclick="setLamHoraActual()">Ahora</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Líneas a reportar (oculta las vacías)</div>
+          <div class="pills-grid">${pillsHtml}</div>
+        </div>
+
+        ${cardsHtml}
+
+        <div class="card">
+          <div class="section-title">Vista previa WhatsApp</div>
+          <div class="preview-box" id="previewBox">${escapeHtml(buildLaminacionMessage())}</div>
+        </div>
+      `;
+    }
+
     /* ================= CONTROL GENERAL ================= */
     function getCurrentMessage() {
       if (state.activeTemplate === 'lab_central') {
@@ -764,6 +1002,9 @@
       }
       if (state.activeTemplate === 'endospermo') {
         return buildEndospermoMessage();
+      }
+      if (state.activeTemplate === 'laminacion') {
+        return buildLaminacionMessage();
       }
       return '';
     }
@@ -782,6 +1023,8 @@
         container.innerHTML = renderLabCentral();
       } else if (state.activeTemplate === 'endospermo') {
         container.innerHTML = renderEndospermo();
+      } else if (state.activeTemplate === 'laminacion') {
+        container.innerHTML = renderLaminacion();
       }
     }
 
@@ -798,6 +1041,13 @@
             P3: { g: '', h: '', tipo: 'Blanco' },
             P4: { g: '', h: '', tipo: 'Blanco' }
           }
+        };
+      } else if (state.activeTemplate === 'laminacion') {
+        state.laminacion = {
+          hora: '',
+          customLineas: state.laminacion.customLineas || [],
+          activeLineas: ['L1', 'L4', 'L5'],
+          values: {}
         };
       }
       saveState();
