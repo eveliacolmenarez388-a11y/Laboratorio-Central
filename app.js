@@ -13,6 +13,15 @@ const ENDO_TIPOS = [
 const LAM_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5'];
 const HOJUELA_LINEAS = ['L1', 'L2'];
 
+const RANGES = {
+  h: { min: 6, max: 18, label: '%H' },
+  g: { min: 0.1, max: 5, label: '%G' },
+  l: { min: 70, max: 95, label: 'Color *L' },
+  b: { min: 5, max: 25, label: 'Color *b' },
+  visc: { min: 40, max: 220, label: 'Viscosidad' },
+  malla: { min: 0, max: 100, label: 'Malla' }
+};
+
 let deferredPrompt = null;
 let state = loadState();
 
@@ -86,26 +95,15 @@ function nowHHMM() {
   return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
 
-function setHoraNow(tpl) {
-  state[tpl].hora = nowHHMM();
-  saveState();
-  renderApp();
-}
-
-function setHoraVal(tpl, val) {
-  state[tpl].hora = val;
-  saveState();
-  updatePreview();
-}
+function setHoraNow(tpl) { state[tpl].hora = nowHHMM(); saveState(); renderApp(); }
+function setHoraVal(tpl, val) { state[tpl].hora = val; saveState(); updatePreview(); }
 
 function toggleItem(tpl, listKey, id) {
   const arr = state[tpl][listKey];
   const idx = arr.indexOf(id);
   if (idx === -1) {
     arr.push(id);
-    if (tpl === 'endospermo' && !state.endospermo.values[id]) {
-      state.endospermo.values[id] = { tipo: 'Blanco' };
-    }
+    if (tpl === 'endospermo' && !state.endospermo.values[id]) state.endospermo.values[id] = { tipo: 'Blanco' };
   } else {
     arr.splice(idx, 1);
   }
@@ -126,7 +124,124 @@ function setVal(tpl, id, field, val, reRender = false) {
   saveState();
   if (reRender) { renderApp(); return; }
   if (tpl === 'hojuela') updateMallasBadge(id);
+  refreshAlerts();
   updatePreview();
+}
+
+function applyFix(tpl, id, field, fixedVal) {
+  if (!state[tpl].values[id]) state[tpl].values[id] = {};
+  state[tpl].values[id][field] = fixedVal;
+  saveState();
+  renderApp();
+  showToast('Corregido a ' + fixedVal);
+}
+
+/* --- DETECCIÓN DE VALORES ATÍPICOS --- */
+function checkOutlier(type, raw) {
+  const s = (raw || '').trim();
+  if (!s) return null;
+  const num = Number(s.replace(',', '.'));
+  const cfg = RANGES[type];
+  if (isNaN(num)) return { msg: `${cfg.label}: formato inválido (${s})`, fix: null };
+  if (num >= cfg.min && num <= cfg.max) return null;
+
+  const digits = s.replace(/[.,]/g, '');
+  let fix = null;
+  if (/^\d{3,6}$/.test(digits)) {
+    const cand = Number(digits) / 100;
+    if (cand >= cfg.min && cand <= cfg.max) fix = cand.toFixed(2);
+  }
+  const msg = fix
+    ? `⚠️ ${cfg.label} atípico (${s}). ¿Quisiste decir ${fix}?`
+    : `⚠️ ${cfg.label} fuera de rango usual (${cfg.min}–${cfg.max})`;
+  return { msg, fix };
+}
+
+function evalGroup(tpl, id, groupId, items) {
+  const box = document.getElementById(`warn_${tpl}_${id}_${groupId}`);
+  const alerts = [];
+  items.forEach(([field, type, customLabel]) => {
+    const val = (state[tpl].values[id] || {})[field] || '';
+    const res = checkOutlier(type, val);
+    const inp = document.getElementById(`inp_${tpl}_${id}_${field}`);
+    if (inp) inp.classList.toggle('inp-outlier', !!res);
+    if (res) {
+      const text = customLabel ? res.msg.replace(RANGES[type].label, customLabel) : res.msg;
+      const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyFix('${tpl}','${id}','${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
+      alerts.push(`<div class="outlier-alert"><span>${escHtml(text)}</span>${btn}</div>`);
+    }
+  });
+  if (box) box.innerHTML = alerts.join('');
+}
+
+function refreshAlerts() {
+  const t = state.activeTemplate;
+  if (t === 'lab_central') {
+    state.lab_central.activePuntos.forEach(p => {
+      evalGroup('lab_central', p, 'hg', [['h', 'h'], ['g', 'g']]);
+      evalGroup('lab_central', p, 'col', [['l', 'l'], ['b', 'b']]);
+      evalGroup('lab_central', p, 'visc', [['visc', 'visc']]);
+    });
+  } else if (t === 'endospermo') {
+    state.endospermo.activePuntos.forEach(p => {
+      evalGroup('endospermo', p, 'gh', [['g', 'g'], ['h', 'h']]);
+    });
+  } else if (t === 'laminacion') {
+    state.laminacion.activeLineas.forEach(l => {
+      evalGroup('laminacion', l, 'h', [['h', 'h']]);
+      evalGroup('laminacion', l, 'col', [['l', 'l'], ['b', 'b']]);
+      evalGroup('laminacion', l, 'visc', [['visc', 'visc']]);
+    });
+  } else if (t === 'hojuela') {
+    state.hojuela.activeLineas.forEach(l => {
+      evalGroup('hojuela', l, 'hg', [['h', 'h'], ['g', 'g']]);
+      evalGroup('hojuela', l, 'mallas', [['m35', 'malla', 'M#3.5'], ['m6', 'malla', 'M#6'], ['m80', 'malla', 'M#80'], ['fondo', 'malla', 'Fondo']]);
+    });
+  }
+}
+
+function collectOutliers() {
+  const list = [];
+  const t = state.activeTemplate;
+  const check = (who, type, raw) => {
+    const r = checkOutlier(type, raw);
+    if (r) list.push(`• ${who}: ${raw}${r.fix ? ` (¿${r.fix}?)` : ''}`);
+  };
+  if (t === 'lab_central') {
+    LAB_PUNTOS.filter(p => state.lab_central.activePuntos.includes(p)).forEach(p => {
+      const v = state.lab_central.values[p] || {};
+      check(`${LAB_LABELS[p]} (%H)`, 'h', v.h);
+      check(`${LAB_LABELS[p]} (%G)`, 'g', v.g);
+      check(`${LAB_LABELS[p]} (*L)`, 'l', v.l);
+      check(`${LAB_LABELS[p]} (*b)`, 'b', v.b);
+      check(`${LAB_LABELS[p]} (Viscosidad)`, 'visc', v.visc);
+    });
+  } else if (t === 'endospermo') {
+    ENDO_PUNTOS.filter(p => state.endospermo.activePuntos.includes(p)).forEach(p => {
+      const v = state.endospermo.values[p] || {};
+      check(`${p} (%G)`, 'g', v.g);
+      check(`${p} (%H)`, 'h', v.h);
+    });
+  } else if (t === 'laminacion') {
+    LAM_LINEAS.filter(l => state.laminacion.activeLineas.includes(l)).forEach(l => {
+      const v = state.laminacion.values[l] || {};
+      check(`Laminación ${l.slice(1)} (%H)`, 'h', v.h);
+      check(`Laminación ${l.slice(1)} (*L)`, 'l', v.l);
+      check(`Laminación ${l.slice(1)} (*b)`, 'b', v.b);
+      check(`Laminación ${l.slice(1)} (Viscosidad)`, 'visc', v.visc);
+    });
+  } else if (t === 'hojuela') {
+    HOJUELA_LINEAS.filter(l => state.hojuela.activeLineas.includes(l)).forEach(l => {
+      const v = state.hojuela.values[l] || {};
+      check(`Laminación ${l.slice(1)} (%H)`, 'h', v.h);
+      check(`Laminación ${l.slice(1)} (%G)`, 'g', v.g);
+      check(`Laminación ${l.slice(1)} (M#3.5)`, 'malla', v.m35);
+      check(`Laminación ${l.slice(1)} (M#6)`, 'malla', v.m6);
+      check(`Laminación ${l.slice(1)} (M#80)`, 'malla', v.m80);
+      check(`Laminación ${l.slice(1)} (Fondo)`, 'malla', v.fondo);
+    });
+  }
+  return list;
 }
 
 function statusPicker(tpl, id, field, cur, sz = '') {
@@ -181,25 +296,28 @@ function renderLabCentral() {
         <div class="field-group">
           <div class="field-label"><span>%H / %G</span>${statusPicker('lab_central', p, 'hgSt', v.hgSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('lab_central','${p}','h',this.value)" />
+            <input id="inp_lab_central_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('lab_central','${p}','h',this.value)" />
             <span class="slash-sep">/</span>
-            <input type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('lab_central','${p}','g',this.value)" />
+            <input id="inp_lab_central_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('lab_central','${p}','g',this.value)" />
           </div>
+          <div class="outlier-box" id="warn_lab_central_${p}_hg"></div>
         </div>
         <div class="field-group">
           <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('lab_central', p, 'colSt', v.colSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('lab_central','${p}','l',this.value)" />
+            <input id="inp_lab_central_${p}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('lab_central','${p}','l',this.value)" />
             <span class="slash-sep">/</span>
-            <input type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('lab_central','${p}','b',this.value)" />
+            <input id="inp_lab_central_${p}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('lab_central','${p}','b',this.value)" />
           </div>
+          <div class="outlier-box" id="warn_lab_central_${p}_col"></div>
         </div>
         <div class="field-group">
           <label class="field-label">VISCOSIDAD</label>
           <div class="input-status">
-            <input type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${esc(v.visc)}" oninput="setVal('lab_central','${p}','visc',this.value)" />
+            <input id="inp_lab_central_${p}_visc" type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${esc(v.visc)}" oninput="setVal('lab_central','${p}','visc',this.value)" />
             ${statusPicker('lab_central', p, 'viscSt', v.viscSt || '')}
           </div>
+          <div class="outlier-box" id="warn_lab_central_${p}_visc"></div>
         </div>
       </div>`;
     }).join('');
@@ -236,10 +354,11 @@ function renderEndospermo() {
         <div class="field-group">
           <div class="field-label"><span>%G / %H</span>${statusPicker('endospermo', p, 'st', v.st || '', 'compact')}</div>
           <div class="dual-input">
-            <input type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('endospermo','${p}','g',this.value)" />
+            <input id="inp_endospermo_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('endospermo','${p}','g',this.value)" />
             <span class="slash-sep">/</span>
-            <input type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('endospermo','${p}','h',this.value)" />
+            <input id="inp_endospermo_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('endospermo','${p}','h',this.value)" />
           </div>
+          <div class="outlier-box" id="warn_endospermo_${p}_gh"></div>
         </div>
         <div class="field-group"><label class="field-label">Tipo de maíz</label><div class="tipo-group">${tipos}</div></div>
       </div>`;
@@ -280,19 +399,22 @@ function renderLaminacion() {
         <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('laminacion','activeLineas','${l}')">Quitar</button></div>
         <div class="field-group">
           <label class="field-label">%H</label>
-          <div class="input-status"><input type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${esc(v.h)}" oninput="setVal('laminacion','${l}','h',this.value)" />${statusPicker('laminacion', l, 'hSt', v.hSt || '')}</div>
+          <div class="input-status"><input id="inp_laminacion_${l}_h" type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${esc(v.h)}" oninput="setVal('laminacion','${l}','h',this.value)" />${statusPicker('laminacion', l, 'hSt', v.hSt || '')}</div>
+          <div class="outlier-box" id="warn_laminacion_${l}_h"></div>
         </div>
         <div class="field-group">
           <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('laminacion', l, 'cSt', v.cSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('laminacion','${l}','l',this.value)" />
+            <input id="inp_laminacion_${l}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('laminacion','${l}','l',this.value)" />
             <span class="slash-sep">/</span>
-            <input type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('laminacion','${l}','b',this.value)" />
+            <input id="inp_laminacion_${l}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('laminacion','${l}','b',this.value)" />
           </div>
+          <div class="outlier-box" id="warn_laminacion_${l}_col"></div>
         </div>
         <div class="field-group">
           <label class="field-label">VISCOSIDAD</label>
-          <div class="input-status"><input type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${esc(v.visc)}" oninput="setVal('laminacion','${l}','visc',this.value)" />${statusPicker('laminacion', l, 'vSt', v.vSt || '')}</div>
+          <div class="input-status"><input id="inp_laminacion_${l}_visc" type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${esc(v.visc)}" oninput="setVal('laminacion','${l}','visc',this.value)" />${statusPicker('laminacion', l, 'vSt', v.vSt || '')}</div>
+          <div class="outlier-box" id="warn_laminacion_${l}_visc"></div>
         </div>
       </div>`;
     }).join('');
@@ -350,21 +472,23 @@ function renderHojuela() {
       const { ok, s } = mallasSum(v);
       const mHtml = mFields.map(([k, lbl]) => `<div class="malla-item">
         <div class="malla-top"><span>${lbl}</span>${statusPicker('hojuela', l, k + 'St', v[k + 'St'] || '', 'mini')}</div>
-        <input type="text" inputmode="decimal" placeholder="0.0" value="${esc(v[k])}" oninput="setVal('hojuela','${l}','${k}',this.value)" />
+        <input id="inp_hojuela_${l}_${k}" type="text" inputmode="decimal" placeholder="0.0" value="${esc(v[k])}" oninput="setVal('hojuela','${l}','${k}',this.value)" />
       </div>`).join('');
       return `<div class="card punto-card">
         <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('hojuela','activeLineas','${l}')">Quitar</button></div>
         <div class="field-group">
           <div class="field-label"><span>%H / %G</span>${statusPicker('hojuela', l, 'hgSt', v.hgSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('hojuela','${l}','h',this.value)" />
+            <input id="inp_hojuela_${l}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('hojuela','${l}','h',this.value)" />
             <span class="slash-sep">/</span>
-            <input type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('hojuela','${l}','g',this.value)" />
+            <input id="inp_hojuela_${l}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('hojuela','${l}','g',this.value)" />
           </div>
+          <div class="outlier-box" id="warn_hojuela_${l}_hg"></div>
         </div>
         <div class="field-group">
           <label class="field-label"><span>Granulometría (Mallas)</span><span class="sum-badge ${ok && Math.abs(s - 100) <= 0.15 ? 'ok' : ''}" id="sum_${l}">${ok ? `Suma: ${s.toFixed(2)}%` : 'Suma: 0.00%'}</span></label>
           <div class="mallas-grid">${mHtml}</div>
+          <div class="outlier-box" id="warn_hojuela_${l}_mallas"></div>
         </div>
       </div>`;
     }).join('');
@@ -396,6 +520,7 @@ function renderApp() {
   else if (state.activeTemplate === 'laminacion') body = renderLaminacion();
   else body = renderHojuela();
   document.getElementById('appContainer').innerHTML = body + `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
+  refreshAlerts();
 }
 
 function clearCurrent() {
@@ -406,7 +531,14 @@ function clearCurrent() {
   renderApp();
 }
 
+function confirmOutliers() {
+  const out = collectOutliers();
+  if (!out.length) return true;
+  return confirm('⚠️ Se detectaron valores atípicos:\n\n' + out.join('\n') + '\n\n¿Deseas continuar de todas formas?');
+}
+
 function copyMessage() {
+  if (!confirmOutliers()) return;
   const t = getMessage();
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => showToast('Mensaje copiado'));
   else {
@@ -417,6 +549,7 @@ function copyMessage() {
 }
 
 function sendWhatsApp() {
+  if (!confirmOutliers()) return;
   window.open('https://wa.me/?text=' + encodeURIComponent(getMessage()), '_blank');
 }
 
