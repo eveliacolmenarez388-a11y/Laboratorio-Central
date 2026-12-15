@@ -16,8 +16,7 @@ const ENDO_TIPOS = [
 const LAM_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5'];
 const HOJUELA_LINEAS = ['L1', 'L2'];
 const HIERRO_PUNTOS = ['H1', 'H2', 'H3'];
-const EXTRACTORES = ['E200', 'E300'];
-const TANQUES = ['4', '5', '6'];
+const TURNOS = ['6-14', '14-22', '22-6', '6-18', '18-6'];
 
 const RANGES = {
   h: { min: 6, max: 18, label: '%H' },
@@ -50,7 +49,11 @@ async function triggerInstall() {
 }
 function closeInstallModal() { document.getElementById('installModal').classList.remove('open'); }
 
-function newMeItem() { return { origen: '', h: '', hSt: '', g: '', gSt: '', a: '', aSt: '' }; }
+function newExtRow(listKey, origen = '') {
+  if (listKey === 'meList') return { origen, h: '', hSt: '', g: '', gSt: '', a: '', aSt: '' };
+  if (listKey === 'toList') return { origen, h: '', hSt: '', g: '', gSt: '' };
+  return { origen, h: '', hSt: '', a: '', aSt: '', f: '', fSt: '' };
+}
 
 function defaultState() {
   return {
@@ -60,7 +63,13 @@ function defaultState() {
     laminacion: { hora: '', activeLineas: ['L1', 'L4', 'L5'], values: {} },
     hojuela: { activeLineas: ['L2'], values: {} },
     hierro: { activePuntos: ['H1', 'H2', 'H3'], values: {} },
-    extraccion: { meList: [newMeItem()], toActivos: ['E200', 'E300'], to: {}, crActivos: ['4'], cr: {} }
+    extraccion: {
+      turno: '18-6',
+      obs: 'Realizar ajustes a parámetros fuera de Especificación',
+      meList: [newExtRow('meList', 'SILO DIARIO')],
+      toList: [newExtRow('toList', 'EXT 300'), newExtRow('toList', 'EXT 200')],
+      crList: [newExtRow('crList', 'EXT 300'), newExtRow('crList', 'EXT 200')]
+    }
   };
 }
 
@@ -79,9 +88,14 @@ function loadState() {
     hoj.activeLineas = (hoj.activeLineas || []).filter(x => HOJUELA_LINEAS.includes(x));
     const hie = { ...def.hierro, ...(p.hierro || {}) };
     hie.activePuntos = (hie.activePuntos || []).filter(x => HIERRO_PUNTOS.includes(x));
-    const extRaw = p.extraccion || {};
-    const meList = Array.isArray(extRaw.meList) && extRaw.meList.length ? extRaw.meList : [newMeItem()];
-    const ext = { ...def.extraccion, ...extRaw, meList };
+    const extP = p.extraccion || {};
+    const ext = {
+      turno: extP.turno !== undefined ? extP.turno : def.extraccion.turno,
+      obs: extP.obs !== undefined ? extP.obs : def.extraccion.obs,
+      meList: Array.isArray(extP.meList) && extP.meList.length ? extP.meList : def.extraccion.meList,
+      toList: Array.isArray(extP.toList) && extP.toList.length ? extP.toList : def.extraccion.toList,
+      crList: Array.isArray(extP.crList) && extP.crList.length ? extP.crList : def.extraccion.crList
+    };
     return { activeTemplate: p.activeTemplate || def.activeTemplate, lab_central: lab, endospermo: endo, laminacion: lam, hojuela: hoj, hierro: hie, extraccion: ext };
   } catch (e) { return def; }
 }
@@ -102,15 +116,15 @@ function toggleItem(tpl, listKey, id) {
   saveState(); renderApp();
 }
 
-function removeItem(tpl, listKey, id, mapKey = 'values') {
+function removeItem(tpl, listKey, id) {
   state[tpl][listKey] = state[tpl][listKey].filter(x => x !== id);
-  delete state[tpl][mapKey][id];
+  delete state[tpl].values[id];
   saveState(); renderApp();
 }
 
-function setVal(tpl, id, field, val, reRender = false, mapKey = 'values') {
-  if (!state[tpl][mapKey][id]) state[tpl][mapKey][id] = {};
-  state[tpl][mapKey][id][field] = val;
+function setVal(tpl, id, field, val, reRender = false) {
+  if (!state[tpl].values[id]) state[tpl].values[id] = {};
+  state[tpl].values[id][field] = val;
   saveState();
   if (reRender) { renderApp(); return; }
   if (tpl === 'hojuela') updateMallasBadge(id);
@@ -125,27 +139,36 @@ function setMat(grp, val, reRender = false) {
   else updatePreview();
 }
 
-function addMeRecord() {
-  state.extraccion.meList.push(newMeItem());
+function setExtMeta(field, val, reRender = false) {
+  state.extraccion[field] = val;
+  saveState();
+  if (reRender) renderApp();
+  else updatePreview();
+}
+
+function addExtRow(listKey) {
+  state.extraccion[listKey].push(newExtRow(listKey, ''));
   saveState(); renderApp();
 }
 
-function removeMeRecord(idx) {
-  state.extraccion.meList.splice(idx, 1);
-  if (!state.extraccion.meList.length) state.extraccion.meList.push(newMeItem());
+function removeExtRow(listKey, idx) {
+  state.extraccion[listKey].splice(idx, 1);
+  if (!state.extraccion[listKey].length) state.extraccion[listKey].push(newExtRow(listKey, ''));
   saveState(); renderApp();
 }
 
-function setMeVal(idx, field, val) {
-  if (!state.extraccion.meList[idx]) return;
-  state.extraccion.meList[idx][field] = val;
-  saveState(); refreshAlerts(); updatePreview();
+function setExtVal(listKey, idx, field, val, reRender = false) {
+  if (!state.extraccion[listKey][idx]) return;
+  state.extraccion[listKey][idx][field] = val;
+  saveState();
+  if (reRender) { renderApp(); return; }
+  refreshAlerts(); updatePreview();
 }
 
-function setMeStatus(btn, idx, field, em) {
-  if (!state.extraccion.meList[idx]) return;
-  const next = state.extraccion.meList[idx][field] === em ? '' : em;
-  state.extraccion.meList[idx][field] = next;
+function setExtStatus(btn, listKey, idx, field, em) {
+  if (!state.extraccion[listKey][idx]) return;
+  const next = state.extraccion[listKey][idx][field] === em ? '' : em;
+  state.extraccion[listKey][idx][field] = next;
   saveState();
   btn.parentElement.querySelectorAll('.st-btn').forEach(b => {
     b.className = 'st-btn' + (b.textContent === next ? (next === '❌' ? ' err' : next === '⚠️' ? ' warn' : ' ok') : '');
@@ -153,15 +176,15 @@ function setMeStatus(btn, idx, field, em) {
   updatePreview();
 }
 
-function applyMeFix(idx, field, fixedVal) {
-  if (!state.extraccion.meList[idx]) return;
-  state.extraccion.meList[idx][field] = fixedVal;
+function applyExtFix(listKey, idx, field, fixedVal) {
+  if (!state.extraccion[listKey][idx]) return;
+  state.extraccion[listKey][idx][field] = fixedVal;
   saveState(); renderApp(); showToast('Corregido a ' + fixedVal);
 }
 
-function applyFix(tpl, id, field, fixedVal, mapKey = 'values') {
-  if (!state[tpl][mapKey][id]) state[tpl][mapKey][id] = {};
-  state[tpl][mapKey][id][field] = fixedVal;
+function applyFix(tpl, id, field, fixedVal) {
+  if (!state[tpl].values[id]) state[tpl].values[id] = {};
+  state[tpl].values[id][field] = fixedVal;
   saveState(); renderApp(); showToast('Corregido a ' + fixedVal);
 }
 
@@ -186,21 +209,38 @@ function checkOutlier(type, raw) {
   return { msg, fix };
 }
 
-function evalGroup(tpl, id, groupId, items, mapKey = 'values') {
-  const box = document.getElementById(`warn_${tpl}_${mapKey}_${id}_${groupId}`);
+function evalGroup(tpl, id, groupId, items) {
+  const box = document.getElementById(`warn_${tpl}_${id}_${groupId}`);
   const alerts = [];
   items.forEach(([field, type, customLabel]) => {
-    const val = ((state[tpl][mapKey] || {})[id] || {})[field] || '';
+    const val = (state[tpl].values[id] || {})[field] || '';
     const res = checkOutlier(type, val);
-    const inp = document.getElementById(`inp_${tpl}_${mapKey}_${id}_${field}`);
+    const inp = document.getElementById(`inp_${tpl}_${id}_${field}`);
     if (inp) inp.classList.toggle('inp-outlier', !!res);
     if (res) {
       const text = customLabel ? res.msg.replace(RANGES[type].label, customLabel) : res.msg;
-      const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyFix('${tpl}','${id}','${field}','${res.fix}','${mapKey}')">Corregir a ${res.fix}</button>` : '';
+      const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyFix('${tpl}','${id}','${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
       alerts.push(`<div class="outlier-alert"><span>${escHtml(text)}</span>${btn}</div>`);
     }
   });
   if (box) box.innerHTML = alerts.join('');
+}
+
+function evalExtList(listKey, rules) {
+  state.extraccion[listKey].forEach((v, idx) => {
+    const box = document.getElementById(`warn_${listKey}_${idx}`);
+    const alerts = [];
+    rules.forEach(([field, type]) => {
+      const res = checkOutlier(type, v[field] || '');
+      const inp = document.getElementById(`inp_${listKey}_${idx}_${field}`);
+      if (inp) inp.classList.toggle('inp-outlier', !!res);
+      if (res) {
+        const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyExtFix('${listKey}',${idx},'${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
+        alerts.push(`<div class="outlier-alert"><span>${escHtml(res.msg)}</span>${btn}</div>`);
+      }
+    });
+    if (box) box.innerHTML = alerts.join('');
+  });
 }
 
 function refreshAlerts() {
@@ -227,22 +267,9 @@ function refreshAlerts() {
   } else if (t === 'hierro') {
     state.hierro.activePuntos.forEach(p => evalGroup('hierro', p, 'val', [['val', 'hierro']]));
   } else if (t === 'extraccion') {
-    state.extraccion.meList.forEach((v, idx) => {
-      const box = document.getElementById(`warn_me_${idx}`);
-      const alerts = [];
-      [['h', 'ext_h'], ['g', 'ext_g'], ['a', 'ext_a']].forEach(([field, type]) => {
-        const res = checkOutlier(type, v[field] || '');
-        const inp = document.getElementById(`inp_me_${idx}_${field}`);
-        if (inp) inp.classList.toggle('inp-outlier', !!res);
-        if (res) {
-          const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyMeFix(${idx},'${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
-          alerts.push(`<div class="outlier-alert"><span>${escHtml(res.msg)}</span>${btn}</div>`);
-        }
-      });
-      if (box) box.innerHTML = alerts.join('');
-    });
-    state.extraccion.toActivos.forEach(e => evalGroup('extraccion', e, 'all', [['h', 'tor_h'], ['g', 'tor_g']], 'to'));
-    state.extraccion.crActivos.forEach(q => evalGroup('extraccion', q, 'all', [['h', 'cru_h'], ['a', 'cru_a'], ['f', 'cru_f']], 'cr'));
+    evalExtList('meList', [['h', 'ext_h'], ['g', 'ext_g'], ['a', 'ext_a']]);
+    evalExtList('toList', [['h', 'tor_h'], ['g', 'tor_g']]);
+    evalExtList('crList', [['h', 'cru_h'], ['a', 'cru_a'], ['f', 'cru_f']]);
   }
 }
 
@@ -280,34 +307,31 @@ function collectOutliers() {
       check(`${p} (Hierro)`, 'hierro', (state.hierro.values[p] || {}).val);
     });
   } else if (t === 'extraccion') {
-    state.extraccion.meList.forEach((v, idx) => {
-      const tag = (v.origen || '').trim() || `Mat. Extraíble #${idx + 1}`;
-      check(`${tag} (H)`, 'ext_h', v.h); check(`${tag} (G)`, 'ext_g', v.g); check(`${tag} (A)`, 'ext_a', v.a);
-    });
-    state.extraccion.toActivos.forEach(e => { const v = state.extraccion.to[e] || {}; check(`Torta ${e} (H)`, 'tor_h', v.h); check(`Torta ${e} (G)`, 'tor_g', v.g); });
-    state.extraccion.crActivos.forEach(q => { const v = state.extraccion.cr[q] || {}; check(`Crudo T${q} (H)`, 'cru_h', v.h); check(`Crudo T${q} (A)`, 'cru_a', v.a); check(`Crudo T${q} (F)`, 'cru_f', v.f); });
+    state.extraccion.meList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Mat. Extraíble #${i + 1}`; check(`${tg} (H)`, 'ext_h', v.h); check(`${tg} (G)`, 'ext_g', v.g); check(`${tg} (A)`, 'ext_a', v.a); });
+    state.extraccion.toList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Torta #${i + 1}`; check(`${tg} (H)`, 'tor_h', v.h); check(`${tg} (G)`, 'tor_g', v.g); });
+    state.extraccion.crList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Crudo #${i + 1}`; check(`${tg} (H)`, 'cru_h', v.h); check(`${tg} (A)`, 'cru_a', v.a); check(`${tg} (F)`, 'cru_f', v.f); });
   }
   return list;
 }
 
-function statusPicker(tpl, id, field, cur, sz = '', mapKey = 'values') {
+function statusPicker(tpl, id, field, cur, sz = '') {
   return `<div class="st-grp ${sz}">` + EMOJIS.map(em => {
     const cls = cur === em ? (em === '❌' ? 'err' : em === '⚠️' ? 'warn' : 'ok') : '';
-    return `<button type="button" class="st-btn ${cls}" onclick="setStatus(this,'${tpl}','${id}','${field}','${em}','${mapKey}')">${em}</button>`;
+    return `<button type="button" class="st-btn ${cls}" onclick="setStatus(this,'${tpl}','${id}','${field}','${em}')">${em}</button>`;
   }).join('') + `</div>`;
 }
 
-function meStatusPicker(idx, field, cur) {
+function extStatusPicker(listKey, idx, field, cur) {
   return `<div class="st-grp">` + EMOJIS.map(em => {
     const cls = cur === em ? (em === '❌' ? 'err' : em === '⚠️' ? 'warn' : 'ok') : '';
-    return `<button type="button" class="st-btn ${cls}" onclick="setMeStatus(this,${idx},'${field}','${em}')">${em}</button>`;
+    return `<button type="button" class="st-btn ${cls}" onclick="setExtStatus(this,'${listKey}',${idx},'${field}','${em}')">${em}</button>`;
   }).join('') + `</div>`;
 }
 
-function setStatus(btn, tpl, id, field, em, mapKey = 'values') {
-  if (!state[tpl][mapKey][id]) state[tpl][mapKey][id] = {};
-  const next = state[tpl][mapKey][id][field] === em ? '' : em;
-  state[tpl][mapKey][id][field] = next;
+function setStatus(btn, tpl, id, field, em) {
+  if (!state[tpl].values[id]) state[tpl].values[id] = {};
+  const next = state[tpl].values[id][field] === em ? '' : em;
+  state[tpl].values[id][field] = next;
   saveState();
   btn.parentElement.querySelectorAll('.st-btn').forEach(b => {
     b.className = 'st-btn' + (b.textContent === next ? (next === '❌' ? ' err' : next === '⚠️' ? ' warn' : ' ok') : '');
@@ -320,7 +344,6 @@ function msgLabCentral() {
   const { activePuntos, materials, values } = state.lab_central;
   const matLines = [];
   MAT_GRUPOS.forEach(g => { const m = (materials[g] || '').trim(); if (m) matLines.push(`${g}: ${m}`); });
-
   const hg = [], col = [], visc = [];
   LAB_PUNTOS.forEach(p => {
     if (!activePuntos.includes(p) || !values[p]) return;
@@ -349,7 +372,6 @@ function renderLabCentral() {
       return `<div class="mat-row"><div class="mat-top"><span class="mat-grp-tag">${g}</span><div class="mat-chips">${chips}</div></div>
         <input type="text" placeholder="Otro material..." value="${esc(cur)}" oninput="setMat('${g}',this.value)" /></div>`;
     }).join('') + `</div>`;
-
   const active = LAB_PUNTOS.filter(p => activePuntos.includes(p));
   const pills = LAB_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('lab_central','activePuntos','${p}')">${LAB_LABELS[p]}</button>`).join('');
   const cards = !active.length
@@ -361,35 +383,35 @@ function renderLabCentral() {
         <div class="field-group">
           <div class="field-label"><span>%H / %G</span>${statusPicker('lab_central', p, 'hgSt', v.hgSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input id="inp_lab_central_values_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('lab_central','${p}','h',this.value)" />
+            <input id="inp_lab_central_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('lab_central','${p}','h',this.value)" />
             <span class="slash-sep">/</span>
-            <input id="inp_lab_central_values_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('lab_central','${p}','g',this.value)" />
+            <input id="inp_lab_central_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('lab_central','${p}','g',this.value)" />
           </div>
-          <div class="outlier-box" id="warn_lab_central_values_${p}_hg"></div>
+          <div class="outlier-box" id="warn_lab_central_${p}_hg"></div>
         </div>
         <div class="field-group">
           <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('lab_central', p, 'colSt', v.colSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input id="inp_lab_central_values_${p}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('lab_central','${p}','l',this.value)" />
+            <input id="inp_lab_central_${p}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('lab_central','${p}','l',this.value)" />
             <span class="slash-sep">/</span>
-            <input id="inp_lab_central_values_${p}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('lab_central','${p}','b',this.value)" />
+            <input id="inp_lab_central_${p}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('lab_central','${p}','b',this.value)" />
           </div>
-          <div class="outlier-box" id="warn_lab_central_values_${p}_col"></div>
+          <div class="outlier-box" id="warn_lab_central_${p}_col"></div>
         </div>
         <div class="field-group">
           <label class="field-label">VISCOSIDAD</label>
           <div class="input-status">
-            <input id="inp_lab_central_values_${p}_visc" type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${esc(v.visc)}" oninput="setVal('lab_central','${p}','visc',this.value)" />
+            <input id="inp_lab_central_${p}_visc" type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${esc(v.visc)}" oninput="setVal('lab_central','${p}','visc',this.value)" />
             ${statusPicker('lab_central', p, 'viscSt', v.viscSt || '')}
           </div>
-          <div class="outlier-box" id="warn_lab_central_values_${p}_visc"></div>
+          <div class="outlier-box" id="warn_lab_central_${p}_visc"></div>
         </div>
       </div>`;
     }).join('');
   return `${matCard}<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`;
 }
 
-/* --- 2. ENDOSPERMO (sin la palabra "Punto") --- */
+/* --- 2. ENDOSPERMO --- */
 function msgEndospermo() {
   const { hora, activePuntos, values } = state.endospermo;
   const lines = [];
@@ -418,11 +440,11 @@ function renderEndospermo() {
         <div class="field-group">
           <div class="field-label"><span>%G / %H</span>${statusPicker('endospermo', p, 'st', v.st || '', 'compact')}</div>
           <div class="dual-input">
-            <input id="inp_endospermo_values_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('endospermo','${p}','g',this.value)" />
+            <input id="inp_endospermo_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('endospermo','${p}','g',this.value)" />
             <span class="slash-sep">/</span>
-            <input id="inp_endospermo_values_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('endospermo','${p}','h',this.value)" />
+            <input id="inp_endospermo_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('endospermo','${p}','h',this.value)" />
           </div>
-          <div class="outlier-box" id="warn_endospermo_values_${p}_gh"></div>
+          <div class="outlier-box" id="warn_endospermo_${p}_gh"></div>
         </div>
         <div class="field-group"><label class="field-label">Tipo de maíz</label><div class="tipo-group">${tipos}</div></div>
       </div>`;
@@ -463,22 +485,22 @@ function renderLaminacion() {
         <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('laminacion','activeLineas','${l}')">Quitar</button></div>
         <div class="field-group">
           <label class="field-label">%H</label>
-          <div class="input-status"><input id="inp_laminacion_values_${l}_h" type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${esc(v.h)}" oninput="setVal('laminacion','${l}','h',this.value)" />${statusPicker('laminacion', l, 'hSt', v.hSt || '')}</div>
-          <div class="outlier-box" id="warn_laminacion_values_${l}_h"></div>
+          <div class="input-status"><input id="inp_laminacion_${l}_h" type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${esc(v.h)}" oninput="setVal('laminacion','${l}','h',this.value)" />${statusPicker('laminacion', l, 'hSt', v.hSt || '')}</div>
+          <div class="outlier-box" id="warn_laminacion_${l}_h"></div>
         </div>
         <div class="field-group">
           <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('laminacion', l, 'cSt', v.cSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input id="inp_laminacion_values_${l}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('laminacion','${l}','l',this.value)" />
+            <input id="inp_laminacion_${l}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('laminacion','${l}','l',this.value)" />
             <span class="slash-sep">/</span>
-            <input id="inp_laminacion_values_${l}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('laminacion','${l}','b',this.value)" />
+            <input id="inp_laminacion_${l}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('laminacion','${l}','b',this.value)" />
           </div>
-          <div class="outlier-box" id="warn_laminacion_values_${l}_col"></div>
+          <div class="outlier-box" id="warn_laminacion_${l}_col"></div>
         </div>
         <div class="field-group">
           <label class="field-label">VISCOSIDAD</label>
-          <div class="input-status"><input id="inp_laminacion_values_${l}_visc" type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${esc(v.visc)}" oninput="setVal('laminacion','${l}','visc',this.value)" />${statusPicker('laminacion', l, 'vSt', v.vSt || '')}</div>
-          <div class="outlier-box" id="warn_laminacion_values_${l}_visc"></div>
+          <div class="input-status"><input id="inp_laminacion_${l}_visc" type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${esc(v.visc)}" oninput="setVal('laminacion','${l}','visc',this.value)" />${statusPicker('laminacion', l, 'vSt', v.vSt || '')}</div>
+          <div class="outlier-box" id="warn_laminacion_${l}_visc"></div>
         </div>
       </div>`;
     }).join('');
@@ -535,23 +557,23 @@ function renderHojuela() {
       const { ok, s } = mallasSum(v);
       const mHtml = mFields.map(([k, lbl]) => `<div class="malla-item">
         <div class="malla-top"><span>${lbl}</span>${statusPicker('hojuela', l, k + 'St', v[k + 'St'] || '', 'mini')}</div>
-        <input id="inp_hojuela_values_${l}_${k}" type="text" inputmode="decimal" placeholder="0.0" value="${esc(v[k])}" oninput="setVal('hojuela','${l}','${k}',this.value)" />
+        <input id="inp_hojuela_${l}_${k}" type="text" inputmode="decimal" placeholder="0.0" value="${esc(v[k])}" oninput="setVal('hojuela','${l}','${k}',this.value)" />
       </div>`).join('');
       return `<div class="card punto-card">
         <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('hojuela','activeLineas','${l}')">Quitar</button></div>
         <div class="field-group">
           <div class="field-label"><span>%H / %G</span>${statusPicker('hojuela', l, 'hgSt', v.hgSt || '', 'compact')}</div>
           <div class="dual-input">
-            <input id="inp_hojuela_values_${l}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('hojuela','${l}','h',this.value)" />
+            <input id="inp_hojuela_${l}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('hojuela','${l}','h',this.value)" />
             <span class="slash-sep">/</span>
-            <input id="inp_hojuela_values_${l}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('hojuela','${l}','g',this.value)" />
+            <input id="inp_hojuela_${l}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('hojuela','${l}','g',this.value)" />
           </div>
-          <div class="outlier-box" id="warn_hojuela_values_${l}_hg"></div>
+          <div class="outlier-box" id="warn_hojuela_${l}_hg"></div>
         </div>
         <div class="field-group">
           <label class="field-label"><span>Granulometría (Mallas)</span><span class="sum-badge ${ok && Math.abs(s - 100) <= 0.15 ? 'ok' : ''}" id="sum_${l}">${ok ? `Suma: ${s.toFixed(2)}%` : 'Suma: 0.00%'}</span></label>
           <div class="mallas-grid">${mHtml}</div>
-          <div class="outlier-box" id="warn_hojuela_values_${l}_mallas"></div>
+          <div class="outlier-box" id="warn_hojuela_${l}_mallas"></div>
         </div>
       </div>`;
     }).join('');
@@ -584,110 +606,81 @@ function renderHierro() {
         <div class="field-group">
           <label class="field-label">Resultado Hierro (40 - 80 ppm)</label>
           <div class="input-status">
-            <input id="inp_hierro_values_${p}_val" type="text" inputmode="decimal" placeholder="Ej. 49.05" value="${esc(v.val)}" oninput="setVal('hierro','${p}','val',this.value)" />
+            <input id="inp_hierro_${p}_val" type="text" inputmode="decimal" placeholder="Ej. 49.05" value="${esc(v.val)}" oninput="setVal('hierro','${p}','val',this.value)" />
             ${statusPicker('hierro', p, 'st', v.st || '')}
           </div>
-          <div class="outlier-box" id="warn_hierro_values_${p}_val"></div>
+          <div class="outlier-box" id="warn_hierro_${p}_val"></div>
         </div>
       </div>`;
     }).join('');
   return `<div class="card"><div class="section-title">Puntos H (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
-/* --- 6. EXTRACCIÓN / CRUDO --- */
+/* --- 6. EXTRACCIÓN-PRODUCCIÓN --- */
 function msgExtraccion() {
   const ex = state.extraccion;
-  const parts = ['*LABORATORIO CENTRAL* \n\n*EXTRACCIÓN*'];
+  const parts = [`*LABORATORIO CENTRAL*\n\n*EXTRACCIÓN-PRODUCCIÓN*\n*TURNO*: ${(ex.turno || '18-6').trim()}`];
 
-  const meBlocks = [];
-  (ex.meList || []).forEach(v => {
+  const fmtList = (list, fields) => list.map(v => {
     const lns = [];
     if ((v.origen || '').trim()) lns.push(`Origen: ${v.origen.trim()}`);
-    if ((v.h || '').trim()) lns.push(`H: ${v.h.trim()}${v.hSt || ''}`);
-    if ((v.g || '').trim()) lns.push(`G: ${v.g.trim()}${v.gSt || ''}`);
-    if ((v.a || '').trim()) lns.push(`A: ${v.a.trim()}${v.aSt || ''}`);
-    if (lns.length) meBlocks.push(lns.join('\n'));
-  });
-  if (meBlocks.length) {
-    parts.push(`*MATERIAL EXTRAIBLE*\n\n*H* : _Especificación: 7,00 - 10,00 % _\n*G*: _Especificación: >= 9,00 % _\n*A*: _Especificación: <= 7,00 % _\n\n` + meBlocks.join('\n\n'));
-  }
+    fields.forEach(([k, lbl, st]) => { if ((v[k] || '').trim()) lns.push(`${lbl}: ${v[k].trim()}${v[st] || ''}`); });
+    return lns.join('\n');
+  }).filter(Boolean);
 
-  const toBlocks = [];
-  EXTRACTORES.forEach(eq => {
-    if (!ex.toActivos.includes(eq)) return;
-    const v = ex.to[eq] || {};
-    const lns = [];
-    if ((v.h || '').trim()) lns.push(`H: ${v.h.trim()}${v.hSt || ''}`);
-    if ((v.g || '').trim()) lns.push(`G: ${v.g.trim()}${v.gSt || ''}`);
-    if (lns.length) toBlocks.push(`*${eq}*\n${lns.join('\n')}`);
-  });
-  if (toBlocks.length) {
-    parts.push(`*TORTA*\n\n*H*: _Especificación: 9,00 - 12,00 % _\n*G*: _Especificación: <= 0,8 % _\n\n` + toBlocks.join('\n\n'));
-  }
+  const meB = fmtList(ex.meList, [['h', 'H', 'hSt'], ['g', 'G', 'gSt'], ['a', 'A', 'aSt']]);
+  if (meB.length) parts.push(`*MATERIAL EXTRAÍBLE*\n_H: 7-10% | G: >=9,00% | A: <=7,00%_\n\n` + meB.join('\n\n'));
 
-  const crBlocks = [];
-  TANQUES.forEach(tq => {
-    if (!ex.crActivos.includes(tq)) return;
-    const v = ex.cr[tq] || {};
-    const lns = [];
-    if ((v.h || '').trim()) lns.push(`H: ${v.h.trim()}${v.hSt || ''}`);
-    if ((v.a || '').trim()) lns.push(`A: ${v.a.trim()}${v.aSt || ''}`);
-    if ((v.f || '').trim()) lns.push(`F: ${v.f.trim()}${v.fSt || ''}`);
-    if (lns.length) crBlocks.push({ tq, text: lns.join('\n') });
-  });
-  if (crBlocks.length) {
-    const tqHead = crBlocks.map(b => b.tq).join(' - ');
-    const body = crBlocks.length === 1 ? crBlocks[0].text : crBlocks.map(b => `*TANQUE ${b.tq}*\n${b.text}`).join('\n\n');
-    parts.push(`*CRUDO*\n*TANQUE*: ${tqHead}\n\n*H*: _Especificación: <= 1,00 % _\n*A*: _Especificación: <= 6,50 % _\n*F*: _Especificación: <= 0,8 %_\n\n` + body);
-  }
+  const toB = fmtList(ex.toList, [['h', 'H', 'hSt'], ['g', 'G', 'gSt']]);
+  if (toB.length) parts.push(`*TORTA INTEGRAL*\n_H: 9-12% | G: <=0,8%_\n\n` + toB.join('\n\n'));
 
-  return parts.length === 1 ? parts[0] + '\n\n(Sin datos cargados)' : parts.join('\n\n\n');
+  const crB = fmtList(ex.crList, [['h', 'H', 'hSt'], ['a', 'A', 'aSt'], ['f', 'F', 'fSt']]);
+  if (crB.length) parts.push(`*ACEITE CRUDO PRODUCCIÓN*\n_H: <=1,0% | A: <=6,50% | F: <=0,80%_\n\n` + crB.join('\n\n'));
+
+  if ((ex.obs || '').trim()) parts.push(`*Observación*: ${ex.obs.trim()}`);
+  return parts.length === 1 ? parts[0] + '\n\n(Sin datos cargados)' : parts.join('\n\n');
+}
+
+function renderExtSection(title, listKey, chips, fields) {
+  const list = state.extraccion[listKey];
+  const cards = list.map((v, idx) => {
+    const head = list.length > 1
+      ? `<div class="sub-head"><span class="sub-title">Registro #${idx + 1}</span><button type="button" class="btn-remove" onclick="removeExtRow('${listKey}',${idx})">Quitar</button></div>`
+      : '';
+    const chipHtml = `<div class="mat-chips">` + chips.map(c => `<button type="button" class="chip-btn ${(v.origen || '') === c ? 'active' : ''}" onclick="setExtVal('${listKey}',${idx},'origen','${c}',true)">${c}</button>`).join('') + `</div>`;
+    const inputsHtml = fields.map(([k, lbl, ph, st]) => `<div class="field-group"><label class="field-label">${lbl}</label><div class="input-status"><input id="inp_${listKey}_${idx}_${k}" type="text" inputmode="decimal" placeholder="${ph}" value="${esc(v[k])}" oninput="setExtVal('${listKey}',${idx},'${k}',this.value)" />${extStatusPicker(listKey, idx, st, v[st] || '')}</div></div>`).join('');
+    return `<div class="sub-box">${head}
+      <div class="field-group"><label class="field-label">Origen</label>${chipHtml}<input type="text" placeholder="Escribe origen..." value="${esc(v.origen)}" oninput="setExtVal('${listKey}',${idx},'origen',this.value)" /></div>
+      ${inputsHtml}<div class="outlier-box" id="warn_${listKey}_${idx}"></div></div>`;
+  }).join('');
+  return `<div class="card punto-card"><div class="sec-head-row"><div class="section-title">${title}</div><button type="button" class="btn-plus" onclick="addExtRow('${listKey}')">+</button></div>${cards}</div>`;
 }
 
 function renderExtraccion() {
   const ex = state.extraccion;
+  const turnoChips = TURNOS.map(t => `<button type="button" class="chip-btn ${ex.turno === t ? 'active' : ''}" onclick="setExtMeta('turno','${t}',true)">${t}</button>`).join('');
+  const headCard = `<div class="card"><div class="section-title">Turno y Observación</div>
+    <div class="field-group"><label class="field-label">Turno</label><div class="mat-chips">${turnoChips}</div><input type="text" placeholder="Ej. 18-6" value="${esc(ex.turno)}" oninput="setExtMeta('turno',this.value)" /></div>
+    <div class="field-group"><label class="field-label">Observación</label><input type="text" placeholder="Ej. Realizar ajustes a parámetros fuera de Especificación" value="${esc(ex.obs)}" oninput="setExtMeta('obs',this.value)" /></div></div>`;
 
-  const meCards = ex.meList.map((v, idx) => {
-    const showHead = ex.meList.length > 1;
-    const headHtml = showHead
-      ? `<div class="sub-head"><span class="sub-title">Registro #${idx + 1}</span><button type="button" class="btn-remove" onclick="removeMeRecord(${idx})">Quitar</button></div>`
-      : '';
-    return `<div class="sub-box">
-      ${headHtml}
-      <div class="field-group"><label class="field-label">Origen</label><input type="text" placeholder="Ej. Corriente principal..." value="${esc(v.origen)}" oninput="setMeVal(${idx},'origen',this.value)" /></div>
-      <div class="field-group"><label class="field-label">*H* (7,00 - 10,00 %)</label><div class="input-status"><input id="inp_me_${idx}_h" type="text" inputmode="decimal" placeholder="Ej. 8.50" value="${esc(v.h)}" oninput="setMeVal(${idx},'h',this.value)" />${meStatusPicker(idx, 'hSt', v.hSt || '')}</div></div>
-      <div class="field-group"><label class="field-label">*G* (>= 9,00 %)</label><div class="input-status"><input id="inp_me_${idx}_g" type="text" inputmode="decimal" placeholder="Ej. 11.20" value="${esc(v.g)}" oninput="setMeVal(${idx},'g',this.value)" />${meStatusPicker(idx, 'gSt', v.gSt || '')}</div></div>
-      <div class="field-group"><label class="field-label">*A* (<= 7,00 %)</label><div class="input-status"><input id="inp_me_${idx}_a" type="text" inputmode="decimal" placeholder="Ej. 4.10" value="${esc(v.a)}" oninput="setMeVal(${idx},'a',this.value)" />${meStatusPicker(idx, 'aSt', v.aSt || '')}</div></div>
-      <div class="outlier-box" id="warn_me_${idx}"></div>
-    </div>`;
-  }).join('');
-
-  const toPills = EXTRACTORES.map(e => `<button type="button" class="pill-btn ${ex.toActivos.includes(e) ? 'active' : ''}" onclick="toggleItem('extraccion','toActivos','${e}')">${e}</button>`).join('');
-  const toCards = EXTRACTORES.filter(e => ex.toActivos.includes(e)).map(e => {
-    const v = ex.to[e] || {};
-    return `<div class="sub-box">
-      <div class="sub-head"><span class="sub-title">${e}</span><button type="button" class="btn-remove" onclick="removeItem('extraccion','toActivos','${e}','to')">Quitar</button></div>
-      <div class="field-group"><label class="field-label">*H* (9,00 - 12,00 %)</label><div class="input-status"><input id="inp_extraccion_to_${e}_h" type="text" inputmode="decimal" placeholder="Ej. 10.50" value="${esc(v.h)}" oninput="setVal('extraccion','${e}','h',this.value,false,'to')" />${statusPicker('extraccion', e, 'hSt', v.hSt || '', '', 'to')}</div></div>
-      <div class="field-group"><label class="field-label">*G* (<= 0,8 %)</label><div class="input-status"><input id="inp_extraccion_to_${e}_g" type="text" inputmode="decimal" placeholder="Ej. 0.65" value="${esc(v.g)}" oninput="setVal('extraccion','${e}','g',this.value,false,'to')" />${statusPicker('extraccion', e, 'gSt', v.gSt || '', '', 'to')}</div></div>
-      <div class="outlier-box" id="warn_extraccion_to_${e}_all"></div>
-    </div>`;
-  }).join('');
-
-  const crPills = TANQUES.map(q => `<button type="button" class="pill-btn ${ex.crActivos.includes(q) ? 'active' : ''}" onclick="toggleItem('extraccion','crActivos','${q}')">Tanque ${q}</button>`).join('');
-  const crCards = TANQUES.filter(q => ex.crActivos.includes(q)).map(q => {
-    const v = ex.cr[q] || {};
-    return `<div class="sub-box">
-      <div class="sub-head"><span class="sub-title">Tanque ${q}</span><button type="button" class="btn-remove" onclick="removeItem('extraccion','crActivos','${q}','cr')">Quitar</button></div>
-      <div class="field-group"><label class="field-label">*H* (<= 1,00 %)</label><div class="input-status"><input id="inp_extraccion_cr_${q}_h" type="text" inputmode="decimal" placeholder="Ej. 0.45" value="${esc(v.h)}" oninput="setVal('extraccion','${q}','h',this.value,false,'cr')" />${statusPicker('extraccion', q, 'hSt', v.hSt || '', '', 'cr')}</div></div>
-      <div class="field-group"><label class="field-label">*A* (<= 6,50 %)</label><div class="input-status"><input id="inp_extraccion_cr_${q}_a" type="text" inputmode="decimal" placeholder="Ej. 3.20" value="${esc(v.a)}" oninput="setVal('extraccion','${q}','a',this.value,false,'cr')" />${statusPicker('extraccion', q, 'aSt', v.aSt || '', '', 'cr')}</div></div>
-      <div class="field-group"><label class="field-label">*F* (<= 0,8 %)</label><div class="input-status"><input id="inp_extraccion_cr_${q}_f" type="text" inputmode="decimal" placeholder="Ej. 0.50" value="${esc(v.f)}" oninput="setVal('extraccion','${q}','f',this.value,false,'cr')" />${statusPicker('extraccion', q, 'fSt', v.fSt || '', '', 'cr')}</div></div>
-      <div class="outlier-box" id="warn_extraccion_cr_${q}_all"></div>
-    </div>`;
-  }).join('');
-
-  return `<div class="card punto-card"><div class="sec-head-row"><div class="section-title">Material Extraíble</div><button type="button" class="btn-plus" onclick="addMeRecord()">+</button></div>${meCards}</div>
-    <div class="card punto-card"><div class="section-title">Torta</div><div class="pills-grid cols-2">${toPills}</div>${toCards}</div>
-    <div class="card punto-card"><div class="section-title">Crudo (Tanque 4 - 5 - 6)</div><div class="pills-grid cols-3">${crPills}</div>${crCards}</div>`;
+  const s1 = renderExtSection('Material Extraíble', 'meList', ['SILO DIARIO'], [
+    ['h', 'Humedad (%) — De 7 a 10', 'Ej. 10.00', 'hSt'],
+    ['g', 'Grasa (%) — >= 9,00', 'Ej. 12.08', 'gSt'],
+    ['a', 'Acidez (%) — <= 7,00', 'Ej. 5.02', 'aSt']
+  ]);
+  const s2 = renderExtSection('Torta Integral', 'toList', ['EXT 300', 'EXT 200', 'EXT 200 (AJUSTE)'], [
+    ['h', 'Humedad (%) — De 9 a 12', 'Ej. 10.64', 'hSt'],
+    ['g', 'Grasa (%) — <= 0,8', 'Ej. 0.70', 'gSt']
+  ]);
+  const s3 = renderExtSection('Aceite Crudo Producción', 'crList', ['EXT 300', 'EXT 200', 'TANQUE 4', 'TANQUE 5', 'TANQUE 6'], [
+    ['h', 'Humedad (%) — <= 1,0', 'Ej. 0.38', 'hSt'],
+    ['a', 'Acidez (%) — <= 6,50', 'Ej. 2.19', 'aSt'],
+    ['f', 'Finos (%) — <= 0,80', 'Ej. 0.33', 'fSt']
+  ]);
+  const imgCard = `<div class="card"><div class="section-title">Tabla Imagen (Extracción-Producción)</div>
+    <div class="img-preview-wrap"><img id="extImgPreview" alt="Tabla Extracción" /></div>
+    <div class="img-actions"><button type="button" class="btn-img-dl" onclick="downloadExtraccionImage()">Descargar PNG</button><button type="button" class="btn-img-wa" onclick="shareExtraccionImage()">Compartir Imagen WA</button></div></div>`;
+  return headCard + s1 + s2 + s3 + imgCard;
 }
 
 /* --- GENERAL --- */
@@ -700,7 +693,11 @@ function getMessage() {
   return msgExtraccion();
 }
 
-function updatePreview() { const b = document.getElementById('previewBox'); if (b) b.textContent = getMessage(); }
+function updatePreview() {
+  const b = document.getElementById('previewBox');
+  if (b) b.textContent = getMessage();
+  if (state.activeTemplate === 'extraccion' && typeof renderExtraccionImage === 'function') renderExtraccionImage();
+}
 
 function renderApp() {
   document.querySelectorAll('.template-tab').forEach(btn => {
@@ -715,8 +712,9 @@ function renderApp() {
   else if (state.activeTemplate === 'hojuela') body = renderHojuela();
   else if (state.activeTemplate === 'hierro') body = renderHierro();
   else body = renderExtraccion();
-  document.getElementById('appContainer').innerHTML = body + `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
+  document.getElementById('appContainer').innerHTML = body + `<div class="card"><div class="section-title">Vista previa texto WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
   refreshAlerts();
+  if (state.activeTemplate === 'extraccion' && typeof renderExtraccionImage === 'function') renderExtraccionImage();
 }
 
 function clearCurrent() {
