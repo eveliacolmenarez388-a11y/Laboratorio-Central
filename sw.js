@@ -1,8 +1,9 @@
-const CACHE_NAME = 'reportes-wa-v16';
+const CACHE_NAME = 'reportes-wa-v17';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
+  './ext-img.js',
   './app.js',
   './manifest.json',
   './icon-192.png',
