@@ -5,6 +5,14 @@ const LAB_LABELS = { '1': 'Rov 1', '2': 'Rov 2', '6': 'Sig 6', '7': 'Sig 7', '8'
 const MAT_GRUPOS = ['R1-R2', '6-7', '8-9', '10-11'];
 const MAT_CODIGOS = ['H187', 'H173', 'H098'];
 
+const MOLIENDA_PUNTOS = ['H1', 'H2', 'H3'];
+const TIPOS_BMI = [
+  { v: 'Blanco', l: 'Blanco' },
+  { v: 'Mezcla', l: 'Mezcla' },
+  { v: 'Integral', l: 'Integral' },
+  { v: '', l: 'Ninguno' }
+];
+
 const ENDO_PUNTOS = ['P2', 'P3', 'P4'];
 const ENDO_TIPOS = [
   { v: 'Blanco', l: 'Blanco' },
@@ -62,6 +70,7 @@ function defaultState() {
   return {
     activeTemplate: 'lab_central',
     lab_central: { activePuntos: ['11'], materials: {}, values: {} },
+    molienda: { activePuntos: ['H1', 'H2', 'H3'], values: {} },
     endospermo: {
       hora: '',
       activePuntos: ['P2', 'P3', 'P4'],
@@ -87,6 +96,8 @@ function loadState() {
     if (!raw) return def;
     const p = JSON.parse(raw);
     const lab = { ...def.lab_central, ...(p.lab_central || {}), materials: { ...(p.lab_central?.materials || {}) } };
+    const mol = { ...def.molienda, ...(p.molienda || {}) };
+    mol.activePuntos = (mol.activePuntos || []).filter(x => MOLIENDA_PUNTOS.includes(x));
     const endo = { ...def.endospermo, ...(p.endospermo || {}) };
     endo.activePuntos = (endo.activePuntos || []).filter(x => ENDO_PUNTOS.includes(x));
     const lam = { ...def.laminacion, ...(p.laminacion || {}) };
@@ -104,7 +115,7 @@ function loadState() {
       toList: Array.isArray(extP.toList) && extP.toList.length ? extP.toList : def.extraccion.toList,
       crList: Array.isArray(extP.crList) && extP.crList.length ? extP.crList : def.extraccion.crList
     };
-    return { activeTemplate: p.activeTemplate || def.activeTemplate, lab_central: lab, endospermo: endo, laminacion: lam, hojuela: hoj, hierro: hie, extraccion: ext };
+    return { activeTemplate: p.activeTemplate || def.activeTemplate, lab_central: lab, molienda: mol, endospermo: endo, laminacion: lam, hojuela: hoj, hierro: hie, extraccion: ext };
   } catch (e) { return def; }
 }
 
@@ -271,6 +282,12 @@ function refreshAlerts() {
       evalGroup('lab_central', p, 'col', [['l', 'l'], ['b', 'b']]);
       evalGroup('lab_central', p, 'visc', [['visc', 'visc']]);
     });
+  } else if (t === 'molienda') {
+    state.molienda.activePuntos.forEach(p => {
+      evalGroup('molienda', p, 'hg', [['h', 'h'], ['g', 'g']]);
+      evalGroup('molienda', p, 'col', [['l', 'l'], ['b', 'b']]);
+      evalGroup('molienda', p, 'visc', [['visc', 'visc']]);
+    });
   } else if (t === 'endospermo') {
     state.endospermo.activePuntos.forEach(p => {
       evalGroup('endospermo', p, 'gh', [['g', 'g'], ['h', 'h']]);
@@ -306,6 +323,13 @@ function collectOutliers() {
       check(`${LAB_LABELS[p]} (%H)`, 'h', v.h); check(`${LAB_LABELS[p]} (%G)`, 'g', v.g);
       check(`${LAB_LABELS[p]} (*L)`, 'l', v.l); check(`${LAB_LABELS[p]} (*b)`, 'b', v.b);
       check(`${LAB_LABELS[p]} (Viscosidad)`, 'visc', v.visc);
+    });
+  } else if (t === 'molienda') {
+    MOLIENDA_PUNTOS.filter(p => state.molienda.activePuntos.includes(p)).forEach(p => {
+      const v = state.molienda.values[p] || {};
+      check(`${p} (%H)`, 'h', v.h); check(`${p} (%G)`, 'g', v.g);
+      check(`${p} (*L)`, 'l', v.l); check(`${p} (*b)`, 'b', v.b);
+      check(`${p} (Viscosidad)`, 'visc', v.visc);
     });
   } else if (t === 'endospermo') {
     ENDO_PUNTOS.filter(p => state.endospermo.activePuntos.includes(p)).forEach(p => {
@@ -362,7 +386,7 @@ function setStatus(btn, tpl, id, field, em) {
   updatePreview();
 }
 
-/* --- 1. LAB CENTRAL --- */
+/* --- 1. PT (antes Lab. Central) --- */
 function msgLabCentral() {
   const { activePuntos, materials, values } = state.lab_central;
   const matLines = [];
@@ -434,7 +458,86 @@ function renderLabCentral() {
   return `${matCard}<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`;
 }
 
-/* --- 2. ENDOSPERMO / DEGERMINACIÓN (con HME y agrupación por Grits, sin mención) --- */
+/* --- 2. MOLIENDA (H1, H2, H3 + Blanco / Mezcla / Integral) --- */
+function msgMolienda() {
+  const { activePuntos, values } = state.molienda;
+  const hg = [], col = [], visc = [];
+  MOLIENDA_PUNTOS.forEach(p => {
+    if (!activePuntos.includes(p) || !values[p]) return;
+    const v = values[p];
+    const tipoTag = v.tipo ? ` _${v.tipo}_` : '';
+    let tagged = false;
+
+    const h = (v.h || '').trim(), g = (v.g || '').trim();
+    if (h || g) {
+      hg.push(`${p}. ${h}/${g}${v.hgSt || ''}${tipoTag}`);
+      tagged = true;
+    }
+
+    const l = (v.l || '').trim(), b = (v.b || '').trim();
+    if (l || b) {
+      col.push(`${p}. ${l}/${b}${v.colSt || ''}${!tagged ? tipoTag : ''}`);
+      tagged = true;
+    }
+
+    const vi = (v.visc || '').trim();
+    if (vi) {
+      visc.push(`${p}. ${vi}${v.viscSt || ''}${!tagged ? tipoTag : ''}`);
+      tagged = true;
+    }
+  });
+
+  const sec = ['*LABORATORIO CENTRAL*\n\n*MOLIENDA*'];
+  if (hg.length) sec.push('*%H/%G*\n\n' + hg.join('\n'));
+  if (col.length) sec.push('*COLOR *L/*b*\n\n' + col.join('\n'));
+  if (visc.length) sec.push('*VISCOSIDAD*\n\n' + visc.join('\n'));
+  return sec.length === 1 ? sec[0] + '\n\n(Sin datos cargados)' : sec.join('\n\n');
+}
+
+function renderMolienda() {
+  const { activePuntos, values } = state.molienda;
+  const active = MOLIENDA_PUNTOS.filter(p => activePuntos.includes(p));
+  const pills = MOLIENDA_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('molienda','activePuntos','${p}')">${p}</button>`).join('');
+  const cards = !active.length
+    ? `<div class="card empty-hint">Selecciona arriba H1, H2 o H3 para reportar.</div>`
+    : active.map(p => {
+      const v = values[p] || {};
+      const tipos = TIPOS_BMI.map(t => `<button type="button" class="tipo-btn ${(v.tipo || '') === t.v ? 'active' : ''}" onclick="setVal('molienda','${p}','tipo','${t.v}',true)">${t.l}</button>`).join('');
+      return `<div class="card punto-card">
+        <div class="punto-header"><span class="punto-badge">${p}</span><button type="button" class="btn-remove" onclick="removeItem('molienda','activePuntos','${p}')">Quitar</button></div>
+        <div class="field-group">
+          <div class="field-label"><span>%H / %G</span>${statusPicker('molienda', p, 'hgSt', v.hgSt || '', 'compact')}</div>
+          <div class="dual-input">
+            <input id="inp_molienda_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('molienda','${p}','h',this.value)" />
+            <span class="slash-sep">/</span>
+            <input id="inp_molienda_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('molienda','${p}','g',this.value)" />
+          </div>
+          <div class="outlier-box" id="warn_molienda_${p}_hg"></div>
+        </div>
+        <div class="field-group">
+          <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('molienda', p, 'colSt', v.colSt || '', 'compact')}</div>
+          <div class="dual-input">
+            <input id="inp_molienda_${p}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('molienda','${p}','l',this.value)" />
+            <span class="slash-sep">/</span>
+            <input id="inp_molienda_${p}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('molienda','${p}','b',this.value)" />
+          </div>
+          <div class="outlier-box" id="warn_molienda_${p}_col"></div>
+        </div>
+        <div class="field-group">
+          <label class="field-label">VISCOSIDAD</label>
+          <div class="input-status">
+            <input id="inp_molienda_${p}_visc" type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${esc(v.visc)}" oninput="setVal('molienda','${p}','visc',this.value)" />
+            ${statusPicker('molienda', p, 'viscSt', v.viscSt || '')}
+          </div>
+          <div class="outlier-box" id="warn_molienda_${p}_visc"></div>
+        </div>
+        <div class="field-group"><label class="field-label">Producto</label><div class="tipo-group">${tipos}</div></div>
+      </div>`;
+    }).join('');
+  return `<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
+}
+
+/* --- 3. ENDOSPERMO / DEGERMINACIÓN --- */
 function msgEndospermo() {
   const { hora, activePuntos, values } = state.endospermo;
   const groups = { Amarillo: [], Blanco: [], Mezcla: [], Integral: [], '': [] };
@@ -508,17 +611,29 @@ function renderEndospermo() {
     <div class="card"><div class="section-title">P a reportar (P2 - P4)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
-/* --- 3. LAMINACIÓN --- */
+/* --- 4. LAMINACIÓN (+ Blanco / Mezcla / Integral) --- */
 function msgLaminacion() {
   const { hora, activeLineas, values } = state.laminacion;
   const hArr = [], cArr = [], vArr = [];
   LAM_LINEAS.forEach(l => {
     if (!activeLineas.includes(l) || !values[l]) return;
     const v = values[l];
-    if ((v.h || '').trim()) hArr.push(`${l}. ${v.h.trim()}${v.hSt || ''}`);
+    const tipoTag = v.tipo ? ` _${v.tipo}_` : '';
+    let tagged = false;
+
+    if ((v.h || '').trim()) {
+      hArr.push(`${l}. ${v.h.trim()}${v.hSt || ''}${tipoTag}`);
+      tagged = true;
+    }
     const cl = (v.l || '').trim(), cb = (v.b || '').trim();
-    if (cl || cb) cArr.push(`${l}. ${cl}/${cb}${v.cSt || ''}`);
-    if ((v.visc || '').trim()) vArr.push(`${l}. ${v.visc.trim()}${v.vSt || ''}`);
+    if (cl || cb) {
+      cArr.push(`${l}. ${cl}/${cb}${v.cSt || ''}${!tagged ? tipoTag : ''}`);
+      tagged = true;
+    }
+    if ((v.visc || '').trim()) {
+      vArr.push(`${l}. ${v.visc.trim()}${v.vSt || ''}${!tagged ? tipoTag : ''}`);
+      tagged = true;
+    }
   });
   const head = `*LABORATORIO CENTRAL*\n\n*LAMINACIÓN*\n\nHora: ${(hora || '').trim() || '--:--'}`;
   const blocks = [];
@@ -536,6 +651,7 @@ function renderLaminacion() {
     ? `<div class="card empty-hint">Selecciona arriba Laminación 1 a 5 para reportar.</div>`
     : active.map(l => {
       const v = values[l] || {};
+      const tipos = TIPOS_BMI.map(t => `<button type="button" class="tipo-btn ${(v.tipo || '') === t.v ? 'active' : ''}" onclick="setVal('laminacion','${l}','tipo','${t.v}',true)">${t.l}</button>`).join('');
       return `<div class="card punto-card">
         <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('laminacion','activeLineas','${l}')">Quitar</button></div>
         <div class="field-group">
@@ -557,13 +673,14 @@ function renderLaminacion() {
           <div class="input-status"><input id="inp_laminacion_${l}_visc" type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${esc(v.visc)}" oninput="setVal('laminacion','${l}','visc',this.value)" />${statusPicker('laminacion', l, 'vSt', v.vSt || '')}</div>
           <div class="outlier-box" id="warn_laminacion_${l}_visc"></div>
         </div>
+        <div class="field-group"><label class="field-label">Producto</label><div class="tipo-group">${tipos}</div></div>
       </div>`;
     }).join('');
   return `<div class="card"><div class="section-title">Hora del reporte</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('laminacion',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('laminacion')">Ahora</button></div></div>
     <div class="card"><div class="section-title">Laminación a reportar (L1 - L5)</div><div class="pills-grid">${pills}</div></div>${cards}`;
 }
 
-/* --- 4. HOJUELA CERVECERA --- */
+/* --- 5. HOJUELA CERVECERA --- */
 function mallasSum(v) {
   let s = 0, ok = false;
   ['m35', 'm6', 'm80', 'fondo'].forEach(k => {
@@ -635,7 +752,7 @@ function renderHojuela() {
   return `<div class="card"><div class="section-title">Laminación a reportar (L1 - L2)</div><div class="pills-grid cols-2">${pills}</div></div>${cards}`;
 }
 
-/* --- 5. DETERMINACIÓN DE HIERRO --- */
+/* --- 6. DETERMINACIÓN DE HIERRO --- */
 function msgHierro() {
   const { activePuntos, values } = state.hierro;
   const lines = [];
@@ -671,7 +788,7 @@ function renderHierro() {
   return `<div class="card"><div class="section-title">Puntos H (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
-/* --- 6. EXTRACCIÓN-PRODUCCIÓN (Solo imagen) --- */
+/* --- 7. EXTRACCIÓN-PRODUCCIÓN (Solo imagen) --- */
 function renderExtSection(title, listKey, chips, fields) {
   const list = state.extraccion[listKey];
   const cards = list.map((v, idx) => {
@@ -725,6 +842,7 @@ function renderExtraccion() {
 /* --- GENERAL --- */
 function getMessage() {
   if (state.activeTemplate === 'lab_central') return msgLabCentral();
+  if (state.activeTemplate === 'molienda') return msgMolienda();
   if (state.activeTemplate === 'endospermo') return msgEndospermo();
   if (state.activeTemplate === 'laminacion') return msgLaminacion();
   if (state.activeTemplate === 'hojuela') return msgHojuela();
@@ -756,6 +874,7 @@ function renderApp() {
 
   let body = '';
   if (state.activeTemplate === 'lab_central') body = renderLabCentral();
+  else if (state.activeTemplate === 'molienda') body = renderMolienda();
   else if (state.activeTemplate === 'endospermo') body = renderEndospermo();
   else if (state.activeTemplate === 'laminacion') body = renderLaminacion();
   else if (state.activeTemplate === 'hojuela') body = renderHojuela();
