@@ -2,7 +2,7 @@ const STORAGE_KEY = 'wa_plantillas_v1';
 const EMOJIS = ['❌', '⚠️', '✅'];
 const LAB_PUNTOS = ['1', '2', '6', '7', '8', '9', '10', '11'];
 const LAB_LABELS = { '1': 'Rov 1', '2': 'Rov 2', '6': 'Sig 6', '7': 'Sig 7', '8': 'Sig 8', '9': 'Sig 9', '10': 'Sig 10', '11': 'Sig 11' };
-const MAT_GRUPOS = ['R1-R2', '6-7', '8-9', '10-11'];
+const MAT_GRUPOS = ['N1', 'N4', 'N5', 'N6'];
 const MAT_CODIGOS = ['H187', 'H173', 'H098'];
 
 const MOLIENDA_PUNTOS = ['H1', 'H2', 'H3'];
@@ -25,6 +25,7 @@ const LAM_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5'];
 const HOJUELA_LINEAS = ['L1', 'L2'];
 const HIERRO_PUNTOS = ['H1', 'H2', 'H3'];
 const TURNOS = ['6-18', '18-6'];
+const OBS_OPTS = ['En Control', 'Realizar ajustes a parámetros Fuera de especificación'];
 const CRU_EXTS = ['EXT 300', 'EXT 200'];
 const CRU_TQS = ['TQ4', 'TQ5', 'TQ6'];
 
@@ -81,7 +82,7 @@ function defaultState() {
     hierro: { activePuntos: ['H1', 'H2', 'H3'], values: {} },
     extraccion: {
       turno: '18-6',
-      obs: 'Realizar ajustes a parámetros fuera de Especificación',
+      obs: 'En Control',
       meList: [newExtRow('meList', 'SILO DIARIO')],
       toList: [newExtRow('toList', 'EXT 300'), newExtRow('toList', 'EXT 200')],
       crList: [newExtRow('crList', 'EXT 300 - TQ4'), newExtRow('crList', 'EXT 200 - TQ5')]
@@ -95,7 +96,14 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return def;
     const p = JSON.parse(raw);
-    const lab = { ...def.lab_central, ...(p.lab_central || {}), materials: { ...(p.lab_central?.materials || {}) } };
+    const rawMat = p.lab_central?.materials || {};
+    const materials = {
+      N1: rawMat.N1 ?? rawMat['R1-R2'] ?? '',
+      N4: rawMat.N4 ?? rawMat['6-7'] ?? '',
+      N5: rawMat.N5 ?? rawMat['8-9'] ?? '',
+      N6: rawMat.N6 ?? rawMat['10-11'] ?? ''
+    };
+    const lab = { ...def.lab_central, ...(p.lab_central || {}), materials };
     const mol = { ...def.molienda, ...(p.molienda || {}) };
     mol.activePuntos = (mol.activePuntos || []).filter(x => MOLIENDA_PUNTOS.includes(x));
     const endo = { ...def.endospermo, ...(p.endospermo || {}) };
@@ -158,8 +166,9 @@ function setMat(grp, val, reRender = false) {
   else updatePreview();
 }
 
-function setExtMeta(field, val, reRender = false) {
-  state.extraccion[field] = val;
+function setExtMeta(field, val, reRender = false, toggle = false) {
+  const cur = state.extraccion[field] || '';
+  state.extraccion[field] = (toggle && cur === val) ? '' : val;
   saveState();
   if (reRender) renderApp();
   else updatePreview();
@@ -386,7 +395,7 @@ function setStatus(btn, tpl, id, field, em) {
   updatePreview();
 }
 
-/* --- 1. PT (antes Lab. Central) --- */
+/* --- 1. PT (Núcleos N1, N4, N5, N6) --- */
 function msgLabCentral() {
   const { activePuntos, materials, values } = state.lab_central;
   const matLines = [];
@@ -403,7 +412,7 @@ function msgLabCentral() {
     if (vi) visc.push(`${p}. ${vi}${v.viscSt || ''}`);
   });
   const sec = ['*LABORATORIO CENTRAL*'];
-  if (matLines.length) sec.push('*MATERIAL*\n' + matLines.join('\n'));
+  if (matLines.length) sec.push('*NÚCLEOS*\n' + matLines.join('\n'));
   if (hg.length) sec.push('*%H/%G*\n' + hg.join('\n'));
   if (col.length) sec.push('*COLOR *L/*b*\n' + col.join('\n'));
   if (visc.length) sec.push('*VISCOSIDAD*\n' + visc.join('\n'));
@@ -412,7 +421,7 @@ function msgLabCentral() {
 
 function renderLabCentral() {
   const { activePuntos, materials, values } = state.lab_central;
-  const matCard = `<div class="card"><div class="section-title">Material por grupo (oculta los vacíos)</div>` +
+  const matCard = `<div class="card"><div class="section-title">Núcleos</div>` +
     MAT_GRUPOS.map(g => {
       const cur = materials[g] || '';
       const chips = MAT_CODIGOS.map(c => `<button type="button" class="chip-btn ${cur === c ? 'active' : ''}" onclick="setMat('${g}','${c}',true)">${c}</button>`).join('');
@@ -458,7 +467,7 @@ function renderLabCentral() {
   return `${matCard}<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`;
 }
 
-/* --- 2. MOLIENDA (H1, H2, H3 + Blanco / Mezcla / Integral) --- */
+/* --- 2. MOLIENDA --- */
 function msgMolienda() {
   const { activePuntos, values } = state.molienda;
   const hg = [], col = [], visc = [];
@@ -537,7 +546,7 @@ function renderMolienda() {
   return `<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
-/* --- 3. ENDOSPERMO / DEGERMINACIÓN --- */
+/* --- 3. DEGERMINACIÓN --- */
 function msgEndospermo() {
   const { hora, activePuntos, values } = state.endospermo;
   const groups = { Amarillo: [], Blanco: [], Mezcla: [], Integral: [], '': [] };
@@ -608,10 +617,10 @@ function renderEndospermo() {
       </div>`;
     }).join('');
   return `<div class="card"><div class="section-title">Hora del reporte (opcional)</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('endospermo',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('endospermo')">Ahora</button></div></div>
-    <div class="card"><div class="section-title">P a reportar (P2 - P4)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
+    <div class="card"><div class="section-title">Plantas a Reportar</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
-/* --- 4. LAMINACIÓN (+ Blanco / Mezcla / Integral) --- */
+/* --- 4. LAMINACIÓN --- */
 function msgLaminacion() {
   const { hora, activeLineas, values } = state.laminacion;
   const hArr = [], cArr = [], vArr = [];
@@ -785,7 +794,7 @@ function renderHierro() {
         </div>
       </div>`;
     }).join('');
-  return `<div class="card"><div class="section-title">Puntos H (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
+  return `<div class="card"><div class="section-title">Humidificadores</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
 /* --- 7. EXTRACCIÓN-PRODUCCIÓN (Solo imagen) --- */
@@ -815,9 +824,10 @@ function renderExtSection(title, listKey, chips, fields) {
 function renderExtraccion() {
   const ex = state.extraccion;
   const turnoPills = TURNOS.map(t => `<button type="button" class="pill-btn ${ex.turno === t ? 'active' : ''}" onclick="setExtMeta('turno','${t}',true)">${t}</button>`).join('');
+  const obsChips = OBS_OPTS.map(o => `<button type="button" class="chip-btn ${ex.obs === o ? 'active' : ''}" onclick="setExtMeta('obs','${o}',true,true)">${o}</button>`).join('');
   const headCard = `<div class="card"><div class="section-title">Turno y Observación</div>
     <div class="field-group"><label class="field-label">Turno</label><div class="pills-grid cols-2">${turnoPills}</div></div>
-    <div class="field-group"><label class="field-label">Observación</label><input type="text" placeholder="Ej. Realizar ajustes a parámetros fuera de Especificación" value="${esc(ex.obs)}" oninput="setExtMeta('obs',this.value)" /></div></div>`;
+    <div class="field-group"><label class="field-label">Observación</label><div class="mat-chips">${obsChips}</div><input type="text" placeholder="Selecciona o escribe observación..." value="${esc(ex.obs)}" oninput="setExtMeta('obs',this.value)" /></div></div>`;
 
   const s1 = renderExtSection('Material Extraíble', 'meList', ['SILO DIARIO'], [
     ['h', 'Humedad (%) — De 7 a 10', 'Ej. 10.00', 'hSt'],
