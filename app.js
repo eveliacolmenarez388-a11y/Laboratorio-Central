@@ -50,6 +50,8 @@ async function triggerInstall() {
 }
 function closeInstallModal() { document.getElementById('installModal').classList.remove('open'); }
 
+function newMeItem() { return { origen: '', h: '', hSt: '', g: '', gSt: '', a: '', aSt: '' }; }
+
 function defaultState() {
   return {
     activeTemplate: 'lab_central',
@@ -58,7 +60,7 @@ function defaultState() {
     laminacion: { hora: '', activeLineas: ['L1', 'L4', 'L5'], values: {} },
     hojuela: { activeLineas: ['L2'], values: {} },
     hierro: { activePuntos: ['H1', 'H2', 'H3'], values: {} },
-    extraccion: { meActivos: ['E200', 'E300'], me: {}, toActivos: ['E200', 'E300'], to: {}, crActivos: ['4'], cr: {} }
+    extraccion: { meList: [newMeItem()], toActivos: ['E200', 'E300'], to: {}, crActivos: ['4'], cr: {} }
   };
 }
 
@@ -77,7 +79,9 @@ function loadState() {
     hoj.activeLineas = (hoj.activeLineas || []).filter(x => HOJUELA_LINEAS.includes(x));
     const hie = { ...def.hierro, ...(p.hierro || {}) };
     hie.activePuntos = (hie.activePuntos || []).filter(x => HIERRO_PUNTOS.includes(x));
-    const ext = { ...def.extraccion, ...(p.extraccion || {}) };
+    const extRaw = p.extraccion || {};
+    const meList = Array.isArray(extRaw.meList) && extRaw.meList.length ? extRaw.meList : [newMeItem()];
+    const ext = { ...def.extraccion, ...extRaw, meList };
     return { activeTemplate: p.activeTemplate || def.activeTemplate, lab_central: lab, endospermo: endo, laminacion: lam, hojuela: hoj, hierro: hie, extraccion: ext };
   } catch (e) { return def; }
 }
@@ -119,6 +123,40 @@ function setMat(grp, val, reRender = false) {
   saveState();
   if (reRender) renderApp();
   else updatePreview();
+}
+
+function addMeRecord() {
+  state.extraccion.meList.push(newMeItem());
+  saveState(); renderApp();
+}
+
+function removeMeRecord(idx) {
+  state.extraccion.meList.splice(idx, 1);
+  if (!state.extraccion.meList.length) state.extraccion.meList.push(newMeItem());
+  saveState(); renderApp();
+}
+
+function setMeVal(idx, field, val) {
+  if (!state.extraccion.meList[idx]) return;
+  state.extraccion.meList[idx][field] = val;
+  saveState(); refreshAlerts(); updatePreview();
+}
+
+function setMeStatus(btn, idx, field, em) {
+  if (!state.extraccion.meList[idx]) return;
+  const next = state.extraccion.meList[idx][field] === em ? '' : em;
+  state.extraccion.meList[idx][field] = next;
+  saveState();
+  btn.parentElement.querySelectorAll('.st-btn').forEach(b => {
+    b.className = 'st-btn' + (b.textContent === next ? (next === '❌' ? ' err' : next === '⚠️' ? ' warn' : ' ok') : '');
+  });
+  updatePreview();
+}
+
+function applyMeFix(idx, field, fixedVal) {
+  if (!state.extraccion.meList[idx]) return;
+  state.extraccion.meList[idx][field] = fixedVal;
+  saveState(); renderApp(); showToast('Corregido a ' + fixedVal);
 }
 
 function applyFix(tpl, id, field, fixedVal, mapKey = 'values') {
@@ -189,7 +227,20 @@ function refreshAlerts() {
   } else if (t === 'hierro') {
     state.hierro.activePuntos.forEach(p => evalGroup('hierro', p, 'val', [['val', 'hierro']]));
   } else if (t === 'extraccion') {
-    state.extraccion.meActivos.forEach(e => evalGroup('extraccion', e, 'all', [['h', 'ext_h'], ['g', 'ext_g'], ['a', 'ext_a']], 'me'));
+    state.extraccion.meList.forEach((v, idx) => {
+      const box = document.getElementById(`warn_me_${idx}`);
+      const alerts = [];
+      [['h', 'ext_h'], ['g', 'ext_g'], ['a', 'ext_a']].forEach(([field, type]) => {
+        const res = checkOutlier(type, v[field] || '');
+        const inp = document.getElementById(`inp_me_${idx}_${field}`);
+        if (inp) inp.classList.toggle('inp-outlier', !!res);
+        if (res) {
+          const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyMeFix(${idx},'${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
+          alerts.push(`<div class="outlier-alert"><span>${escHtml(res.msg)}</span>${btn}</div>`);
+        }
+      });
+      if (box) box.innerHTML = alerts.join('');
+    });
     state.extraccion.toActivos.forEach(e => evalGroup('extraccion', e, 'all', [['h', 'tor_h'], ['g', 'tor_g']], 'to'));
     state.extraccion.crActivos.forEach(q => evalGroup('extraccion', q, 'all', [['h', 'cru_h'], ['a', 'cru_a'], ['f', 'cru_f']], 'cr'));
   }
@@ -229,7 +280,10 @@ function collectOutliers() {
       check(`${p} (Hierro)`, 'hierro', (state.hierro.values[p] || {}).val);
     });
   } else if (t === 'extraccion') {
-    state.extraccion.meActivos.forEach(e => { const v = state.extraccion.me[e] || {}; check(`Mat. Extraíble ${e} (H)`, 'ext_h', v.h); check(`Mat. Extraíble ${e} (G)`, 'ext_g', v.g); check(`Mat. Extraíble ${e} (A)`, 'ext_a', v.a); });
+    state.extraccion.meList.forEach((v, idx) => {
+      const tag = (v.origen || '').trim() || `Mat. Extraíble #${idx + 1}`;
+      check(`${tag} (H)`, 'ext_h', v.h); check(`${tag} (G)`, 'ext_g', v.g); check(`${tag} (A)`, 'ext_a', v.a);
+    });
     state.extraccion.toActivos.forEach(e => { const v = state.extraccion.to[e] || {}; check(`Torta ${e} (H)`, 'tor_h', v.h); check(`Torta ${e} (G)`, 'tor_g', v.g); });
     state.extraccion.crActivos.forEach(q => { const v = state.extraccion.cr[q] || {}; check(`Crudo T${q} (H)`, 'cru_h', v.h); check(`Crudo T${q} (A)`, 'cru_a', v.a); check(`Crudo T${q} (F)`, 'cru_f', v.f); });
   }
@@ -240,6 +294,13 @@ function statusPicker(tpl, id, field, cur, sz = '', mapKey = 'values') {
   return `<div class="st-grp ${sz}">` + EMOJIS.map(em => {
     const cls = cur === em ? (em === '❌' ? 'err' : em === '⚠️' ? 'warn' : 'ok') : '';
     return `<button type="button" class="st-btn ${cls}" onclick="setStatus(this,'${tpl}','${id}','${field}','${em}','${mapKey}')">${em}</button>`;
+  }).join('') + `</div>`;
+}
+
+function meStatusPicker(idx, field, cur) {
+  return `<div class="st-grp">` + EMOJIS.map(em => {
+    const cls = cur === em ? (em === '❌' ? 'err' : em === '⚠️' ? 'warn' : 'ok') : '';
+    return `<button type="button" class="st-btn ${cls}" onclick="setMeStatus(this,${idx},'${field}','${em}')">${em}</button>`;
   }).join('') + `</div>`;
 }
 
@@ -328,7 +389,7 @@ function renderLabCentral() {
   return `${matCard}<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`;
 }
 
-/* --- 2. ENDOSPERMO --- */
+/* --- 2. ENDOSPERMO (sin la palabra "Punto") --- */
 function msgEndospermo() {
   const { hora, activePuntos, values } = state.endospermo;
   const lines = [];
@@ -348,12 +409,12 @@ function renderEndospermo() {
   const active = ENDO_PUNTOS.filter(p => activePuntos.includes(p));
   const pills = ENDO_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('endospermo','activePuntos','${p}')">${p}</button>`).join('');
   const cards = !active.length
-    ? `<div class="card empty-hint">Selecciona arriba los puntos (P2, P3, P4) a reportar.</div>`
+    ? `<div class="card empty-hint">Selecciona arriba P2, P3 o P4 a reportar.</div>`
     : active.map(p => {
       const v = values[p] || { tipo: 'Blanco' };
       const tipos = ENDO_TIPOS.map(t => `<button type="button" class="tipo-btn ${(v.tipo ?? 'Blanco') === t.v ? 'active' : ''}" onclick="setVal('endospermo','${p}','tipo','${t.v}',true)">${t.l}</button>`).join('');
       return `<div class="card punto-card">
-        <div class="punto-header"><span class="punto-badge">Punto ${p}</span><button type="button" class="btn-remove" onclick="removeItem('endospermo','activePuntos','${p}')">Quitar</button></div>
+        <div class="punto-header"><span class="punto-badge">${p}</span><button type="button" class="btn-remove" onclick="removeItem('endospermo','activePuntos','${p}')">Quitar</button></div>
         <div class="field-group">
           <div class="field-label"><span>%G / %H</span>${statusPicker('endospermo', p, 'st', v.st || '', 'compact')}</div>
           <div class="dual-input">
@@ -367,7 +428,7 @@ function renderEndospermo() {
       </div>`;
     }).join('');
   return `<div class="card"><div class="section-title">Hora del reporte</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('endospermo',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('endospermo')">Ahora</button></div></div>
-    <div class="card"><div class="section-title">Puntos a reportar (P2 - P4)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
+    <div class="card"><div class="section-title">P a reportar (P2 - P4)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
 /* --- 3. LAMINACIÓN --- */
@@ -497,7 +558,7 @@ function renderHojuela() {
   return `<div class="card"><div class="section-title">Laminación a reportar (L1 - L2)</div><div class="pills-grid cols-2">${pills}</div></div>${cards}`;
 }
 
-/* --- 5. DETERMINACIÓN DE HIERRO (solo H) --- */
+/* --- 5. DETERMINACIÓN DE HIERRO --- */
 function msgHierro() {
   const { activePuntos, values } = state.hierro;
   const lines = [];
@@ -539,14 +600,13 @@ function msgExtraccion() {
   const parts = ['*LABORATORIO CENTRAL* \n\n*EXTRACCIÓN*'];
 
   const meBlocks = [];
-  EXTRACTORES.forEach(eq => {
-    if (!ex.meActivos.includes(eq)) return;
-    const v = ex.me[eq] || {};
+  (ex.meList || []).forEach(v => {
     const lns = [];
+    if ((v.origen || '').trim()) lns.push(`Origen: ${v.origen.trim()}`);
     if ((v.h || '').trim()) lns.push(`H: ${v.h.trim()}${v.hSt || ''}`);
     if ((v.g || '').trim()) lns.push(`G: ${v.g.trim()}${v.gSt || ''}`);
     if ((v.a || '').trim()) lns.push(`A: ${v.a.trim()}${v.aSt || ''}`);
-    if (lns.length) meBlocks.push(`*${eq}*\n${lns.join('\n')}`);
+    if (lns.length) meBlocks.push(lns.join('\n'));
   });
   if (meBlocks.length) {
     parts.push(`*MATERIAL EXTRAIBLE*\n\n*H* : _Especificación: 7,00 - 10,00 % _\n*G*: _Especificación: >= 9,00 % _\n*A*: _Especificación: <= 7,00 % _\n\n` + meBlocks.join('\n\n'));
@@ -587,15 +647,18 @@ function msgExtraccion() {
 function renderExtraccion() {
   const ex = state.extraccion;
 
-  const mePills = EXTRACTORES.map(e => `<button type="button" class="pill-btn ${ex.meActivos.includes(e) ? 'active' : ''}" onclick="toggleItem('extraccion','meActivos','${e}')">${e}</button>`).join('');
-  const meCards = EXTRACTORES.filter(e => ex.meActivos.includes(e)).map(e => {
-    const v = ex.me[e] || {};
+  const meCards = ex.meList.map((v, idx) => {
+    const showHead = ex.meList.length > 1;
+    const headHtml = showHead
+      ? `<div class="sub-head"><span class="sub-title">Registro #${idx + 1}</span><button type="button" class="btn-remove" onclick="removeMeRecord(${idx})">Quitar</button></div>`
+      : '';
     return `<div class="sub-box">
-      <div class="sub-head"><span class="sub-title">${e}</span><button type="button" class="btn-remove" onclick="removeItem('extraccion','meActivos','${e}','me')">Quitar</button></div>
-      <div class="field-group"><label class="field-label">*H* (7,00 - 10,00 %)</label><div class="input-status"><input id="inp_extraccion_me_${e}_h" type="text" inputmode="decimal" placeholder="Ej. 8.50" value="${esc(v.h)}" oninput="setVal('extraccion','${e}','h',this.value,false,'me')" />${statusPicker('extraccion', e, 'hSt', v.hSt || '', '', 'me')}</div></div>
-      <div class="field-group"><label class="field-label">*G* (>= 9,00 %)</label><div class="input-status"><input id="inp_extraccion_me_${e}_g" type="text" inputmode="decimal" placeholder="Ej. 11.20" value="${esc(v.g)}" oninput="setVal('extraccion','${e}','g',this.value,false,'me')" />${statusPicker('extraccion', e, 'gSt', v.gSt || '', '', 'me')}</div></div>
-      <div class="field-group"><label class="field-label">*A* (<= 7,00 %)</label><div class="input-status"><input id="inp_extraccion_me_${e}_a" type="text" inputmode="decimal" placeholder="Ej. 4.10" value="${esc(v.a)}" oninput="setVal('extraccion','${e}','a',this.value,false,'me')" />${statusPicker('extraccion', e, 'aSt', v.aSt || '', '', 'me')}</div></div>
-      <div class="outlier-box" id="warn_extraccion_me_${e}_all"></div>
+      ${headHtml}
+      <div class="field-group"><label class="field-label">Origen</label><input type="text" placeholder="Ej. Corriente principal..." value="${esc(v.origen)}" oninput="setMeVal(${idx},'origen',this.value)" /></div>
+      <div class="field-group"><label class="field-label">*H* (7,00 - 10,00 %)</label><div class="input-status"><input id="inp_me_${idx}_h" type="text" inputmode="decimal" placeholder="Ej. 8.50" value="${esc(v.h)}" oninput="setMeVal(${idx},'h',this.value)" />${meStatusPicker(idx, 'hSt', v.hSt || '')}</div></div>
+      <div class="field-group"><label class="field-label">*G* (>= 9,00 %)</label><div class="input-status"><input id="inp_me_${idx}_g" type="text" inputmode="decimal" placeholder="Ej. 11.20" value="${esc(v.g)}" oninput="setMeVal(${idx},'g',this.value)" />${meStatusPicker(idx, 'gSt', v.gSt || '')}</div></div>
+      <div class="field-group"><label class="field-label">*A* (<= 7,00 %)</label><div class="input-status"><input id="inp_me_${idx}_a" type="text" inputmode="decimal" placeholder="Ej. 4.10" value="${esc(v.a)}" oninput="setMeVal(${idx},'a',this.value)" />${meStatusPicker(idx, 'aSt', v.aSt || '')}</div></div>
+      <div class="outlier-box" id="warn_me_${idx}"></div>
     </div>`;
   }).join('');
 
@@ -622,7 +685,7 @@ function renderExtraccion() {
     </div>`;
   }).join('');
 
-  return `<div class="card punto-card"><div class="section-title">Material Extraíble</div><div class="pills-grid cols-2">${mePills}</div>${meCards}</div>
+  return `<div class="card punto-card"><div class="sec-head-row"><div class="section-title">Material Extraíble</div><button type="button" class="btn-plus" onclick="addMeRecord()">+</button></div>${meCards}</div>
     <div class="card punto-card"><div class="section-title">Torta</div><div class="pills-grid cols-2">${toPills}</div>${toCards}</div>
     <div class="card punto-card"><div class="section-title">Crudo (Tanque 4 - 5 - 6)</div><div class="pills-grid cols-3">${crPills}</div>${crCards}</div>`;
 }
