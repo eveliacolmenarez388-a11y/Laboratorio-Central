@@ -1,4 +1,4 @@
-const CACHE_NAME = 'reportes-wa-v19';
+const CACHE_NAME = 'reportes-wa-v20';
 const ASSETS = [
   './',
   './index.html',
