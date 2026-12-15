@@ -543,7 +543,7 @@ function renderMolienda() {
         <div class="field-group"><label class="field-label">Producto</label><div class="tipo-group">${tipos}</div></div>
       </div>`;
     }).join('');
-  return `<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
+  return `<div class="card"><div class="section-title">Humidificador</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
 /* --- 3. DEGERMINACIÓN --- */
@@ -928,5 +928,21 @@ function showToast(m) { const t = document.getElementById('toast'); t.textConten
 function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 function esc(s) { return String(s || '').replace(/"/g, '&quot;'); }
 
-if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+if ('serviceWorker' in navigator) {
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+      reg.update();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update();
+      });
+      setInterval(() => reg.update(), 30000);
+    }).catch(() => {});
+  });
+}
 renderApp();
