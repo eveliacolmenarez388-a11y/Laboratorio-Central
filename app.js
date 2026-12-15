@@ -16,11 +16,14 @@ const ENDO_TIPOS = [
 const LAM_LINEAS = ['L1', 'L2', 'L3', 'L4', 'L5'];
 const HOJUELA_LINEAS = ['L1', 'L2'];
 const HIERRO_PUNTOS = ['H1', 'H2', 'H3'];
-const TURNOS = ['6-14', '14-22', '22-6', '6-18', '18-6'];
+const TURNOS = ['6-18', '18-6'];
+const CRU_EXTS = ['EXT 300', 'EXT 200'];
+const CRU_TQS = ['TQ4', 'TQ5', 'TQ6'];
 
 const RANGES = {
   h: { min: 6, max: 18, label: '%H' },
   g: { min: 0.1, max: 5, label: '%G' },
+  hme: { min: 5, max: 15, label: 'HME' },
   l: { min: 70, max: 95, label: 'Color *L' },
   b: { min: 5, max: 25, label: 'Color *b' },
   visc: { min: 40, max: 220, label: 'Viscosidad' },
@@ -59,7 +62,11 @@ function defaultState() {
   return {
     activeTemplate: 'lab_central',
     lab_central: { activePuntos: ['11'], materials: {}, values: {} },
-    endospermo: { hora: '', activePuntos: ['P3', 'P4'], values: { P2: { tipo: 'Blanco' }, P3: { tipo: 'Blanco' }, P4: { tipo: 'Blanco' } } },
+    endospermo: {
+      hora: '',
+      activePuntos: ['P2', 'P3', 'P4'],
+      values: { P2: { tipo: 'Amarillo' }, P3: { tipo: 'Blanco' }, P4: { tipo: 'Blanco' } }
+    },
     laminacion: { hora: '', activeLineas: ['L1', 'L4', 'L5'], values: {} },
     hojuela: { activeLineas: ['L2'], values: {} },
     hierro: { activePuntos: ['H1', 'H2', 'H3'], values: {} },
@@ -68,7 +75,7 @@ function defaultState() {
       obs: 'Realizar ajustes a parámetros fuera de Especificación',
       meList: [newExtRow('meList', 'SILO DIARIO')],
       toList: [newExtRow('toList', 'EXT 300'), newExtRow('toList', 'EXT 200')],
-      crList: [newExtRow('crList', 'EXT 300'), newExtRow('crList', 'EXT 200')]
+      crList: [newExtRow('crList', 'EXT 300 - TQ4'), newExtRow('crList', 'EXT 200 - TQ5')]
     }
   };
 }
@@ -89,8 +96,9 @@ function loadState() {
     const hie = { ...def.hierro, ...(p.hierro || {}) };
     hie.activePuntos = (hie.activePuntos || []).filter(x => HIERRO_PUNTOS.includes(x));
     const extP = p.extraccion || {};
+    const turnoOk = TURNOS.includes(extP.turno) ? extP.turno : '18-6';
     const ext = {
-      turno: extP.turno !== undefined ? extP.turno : def.extraccion.turno,
+      turno: turnoOk,
       obs: extP.obs !== undefined ? extP.obs : def.extraccion.obs,
       meList: Array.isArray(extP.meList) && extP.meList.length ? extP.meList : def.extraccion.meList,
       toList: Array.isArray(extP.toList) && extP.toList.length ? extP.toList : def.extraccion.toList,
@@ -163,6 +171,18 @@ function setExtVal(listKey, idx, field, val, reRender = false) {
   saveState();
   if (reRender) { renderApp(); return; }
   refreshAlerts(); updatePreview();
+}
+
+function toggleCrudoTag(idx, tag) {
+  const row = state.extraccion.crList[idx];
+  if (!row) return;
+  const cur = (row.origen || '').trim();
+  let curExt = CRU_EXTS.find(e => cur.includes(e)) || '';
+  let curTq = CRU_TQS.find(t => cur.includes(t)) || '';
+  if (CRU_EXTS.includes(tag)) curExt = curExt === tag ? '' : tag;
+  else if (CRU_TQS.includes(tag)) curTq = curTq === tag ? '' : tag;
+  row.origen = [curExt, curTq].filter(Boolean).join(' - ');
+  saveState(); renderApp();
 }
 
 function setExtStatus(btn, listKey, idx, field, em) {
@@ -252,7 +272,10 @@ function refreshAlerts() {
       evalGroup('lab_central', p, 'visc', [['visc', 'visc']]);
     });
   } else if (t === 'endospermo') {
-    state.endospermo.activePuntos.forEach(p => evalGroup('endospermo', p, 'gh', [['g', 'g'], ['h', 'h']]));
+    state.endospermo.activePuntos.forEach(p => {
+      evalGroup('endospermo', p, 'gh', [['g', 'g'], ['h', 'h']]);
+      evalGroup('endospermo', p, 'hme', [['hme', 'hme']]);
+    });
   } else if (t === 'laminacion') {
     state.laminacion.activeLineas.forEach(l => {
       evalGroup('laminacion', l, 'h', [['h', 'h']]);
@@ -287,7 +310,7 @@ function collectOutliers() {
   } else if (t === 'endospermo') {
     ENDO_PUNTOS.filter(p => state.endospermo.activePuntos.includes(p)).forEach(p => {
       const v = state.endospermo.values[p] || {};
-      check(`${p} (%G)`, 'g', v.g); check(`${p} (%H)`, 'h', v.h);
+      check(`${p} (%G)`, 'g', v.g); check(`${p} (%H)`, 'h', v.h); check(`${p} (HME)`, 'hme', v.hme);
     });
   } else if (t === 'laminacion') {
     LAM_LINEAS.filter(l => state.laminacion.activeLineas.includes(l)).forEach(l => {
@@ -411,19 +434,43 @@ function renderLabCentral() {
   return `${matCard}<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`;
 }
 
-/* --- 2. ENDOSPERMO --- */
+/* --- 2. ENDOSPERMO / DEGERMINACIÓN (con HME y agrupación por Grits, sin mención) --- */
 function msgEndospermo() {
   const { hora, activePuntos, values } = state.endospermo;
-  const lines = [];
+  const groups = { Amarillo: [], Blanco: [], Mezcla: [], Integral: [], '': [] };
+  const order = ['Amarillo', 'Blanco', 'Mezcla', 'Integral', ''];
+
   ENDO_PUNTOS.forEach(p => {
     if (!activePuntos.includes(p) || !values[p]) return;
     const v = values[p];
-    const g = (v.g || '').trim(), h = (v.h || '').trim();
-    if (!g && !h) return;
-    lines.push(`${p}. ${g}/${h}${v.tipo ? ` _${v.tipo}_` : ''}${v.st || ''}`);
+    const g = (v.g || '').trim();
+    const h = (v.h || '').trim();
+    const hme = (v.hme || '').trim();
+    if (!g && !h && !hme) return;
+
+    const tipo = v.tipo !== undefined ? v.tipo : 'Blanco';
+    const target = groups[tipo] !== undefined ? tipo : '';
+    const lns = [];
+    if (g || h) lns.push(`${p}: ${g}/${h}${v.st ? ' ' + v.st : ''}`);
+    if (hme) lns.push(`HME: ${hme}${v.hmeSt ? ' ' + v.hmeSt : ''}`);
+    groups[target].push(lns.join('\n'));
   });
-  const head = `*LABORATORIO CENTRAL*\n\n*ENDOSPERMO*\n*Hora*: ${(hora || '').trim() || '--:--'}\n\n*%G/%H*`;
-  return lines.length ? head + '\n\n' + lines.join('\n\n') : head + '\n\n(Sin puntos cargados)';
+
+  const hasData = order.some(k => groups[k].length > 0);
+  const horaTxt = (hora || '').trim();
+  let head = `Resultados de Grit\n%Grasa/%Humedad`;
+  if (horaTxt) head += `\nHora: ${horaTxt}`;
+
+  if (!hasData) return head + '\n\n(Sin puntos cargados)';
+
+  const blocks = [];
+  order.forEach(k => {
+    if (!groups[k].length) return;
+    const title = k ? `_Grits ${k}_\n\n` : '';
+    blocks.push(title + groups[k].join('\n'));
+  });
+
+  return head + '\n\n' + blocks.join('\n\n');
 }
 
 function renderEndospermo() {
@@ -446,10 +493,18 @@ function renderEndospermo() {
           </div>
           <div class="outlier-box" id="warn_endospermo_${p}_gh"></div>
         </div>
+        <div class="field-group">
+          <label class="field-label">HME</label>
+          <div class="input-status">
+            <input id="inp_endospermo_${p}_hme" type="text" inputmode="decimal" placeholder="Ej. 7,96" value="${esc(v.hme)}" oninput="setVal('endospermo','${p}','hme',this.value)" />
+            ${statusPicker('endospermo', p, 'hmeSt', v.hmeSt || '')}
+          </div>
+          <div class="outlier-box" id="warn_endospermo_${p}_hme"></div>
+        </div>
         <div class="field-group"><label class="field-label">Tipo de maíz</label><div class="tipo-group">${tipos}</div></div>
       </div>`;
     }).join('');
-  return `<div class="card"><div class="section-title">Hora del reporte</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('endospermo',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('endospermo')">Ahora</button></div></div>
+  return `<div class="card"><div class="section-title">Hora del reporte (opcional)</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('endospermo',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('endospermo')">Ahora</button></div></div>
     <div class="card"><div class="section-title">P a reportar (P2 - P4)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
@@ -616,41 +671,25 @@ function renderHierro() {
   return `<div class="card"><div class="section-title">Puntos H (oculta los vacíos)</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
 }
 
-/* --- 6. EXTRACCIÓN-PRODUCCIÓN --- */
-function msgExtraccion() {
-  const ex = state.extraccion;
-  const parts = [`*LABORATORIO CENTRAL*\n\n*EXTRACCIÓN-PRODUCCIÓN*\n*TURNO*: ${(ex.turno || '18-6').trim()}`];
-
-  const fmtList = (list, fields) => list.map(v => {
-    const lns = [];
-    if ((v.origen || '').trim()) lns.push(`Origen: ${v.origen.trim()}`);
-    fields.forEach(([k, lbl, st]) => { if ((v[k] || '').trim()) lns.push(`${lbl}: ${v[k].trim()}${v[st] || ''}`); });
-    return lns.join('\n');
-  }).filter(Boolean);
-
-  const meB = fmtList(ex.meList, [['h', 'H', 'hSt'], ['g', 'G', 'gSt'], ['a', 'A', 'aSt']]);
-  if (meB.length) parts.push(`*MATERIAL EXTRAÍBLE*\n_H: 7-10% | G: >=9,00% | A: <=7,00%_\n\n` + meB.join('\n\n'));
-
-  const toB = fmtList(ex.toList, [['h', 'H', 'hSt'], ['g', 'G', 'gSt']]);
-  if (toB.length) parts.push(`*TORTA INTEGRAL*\n_H: 9-12% | G: <=0,8%_\n\n` + toB.join('\n\n'));
-
-  const crB = fmtList(ex.crList, [['h', 'H', 'hSt'], ['a', 'A', 'aSt'], ['f', 'F', 'fSt']]);
-  if (crB.length) parts.push(`*ACEITE CRUDO PRODUCCIÓN*\n_H: <=1,0% | A: <=6,50% | F: <=0,80%_\n\n` + crB.join('\n\n'));
-
-  if ((ex.obs || '').trim()) parts.push(`*Observación*: ${ex.obs.trim()}`);
-  return parts.length === 1 ? parts[0] + '\n\n(Sin datos cargados)' : parts.join('\n\n');
-}
-
+/* --- 6. EXTRACCIÓN-PRODUCCIÓN (Solo imagen) --- */
 function renderExtSection(title, listKey, chips, fields) {
   const list = state.extraccion[listKey];
   const cards = list.map((v, idx) => {
     const head = list.length > 1
       ? `<div class="sub-head"><span class="sub-title">Registro #${idx + 1}</span><button type="button" class="btn-remove" onclick="removeExtRow('${listKey}',${idx})">Quitar</button></div>`
       : '';
-    const chipHtml = `<div class="mat-chips">` + chips.map(c => `<button type="button" class="chip-btn ${(v.origen || '') === c ? 'active' : ''}" onclick="setExtVal('${listKey}',${idx},'origen','${c}',true)">${c}</button>`).join('') + `</div>`;
+    let selectorHtml = '';
+    if (listKey === 'crList') {
+      const cur = v.origen || '';
+      const extBtns = CRU_EXTS.map(c => `<button type="button" class="chip-btn ${cur.includes(c) ? 'active' : ''}" onclick="toggleCrudoTag(${idx},'${c}')">${c}</button>`).join('');
+      const tqBtns = CRU_TQS.map(t => `<button type="button" class="chip-btn ${cur.includes(t) ? 'active' : ''}" onclick="toggleCrudoTag(${idx},'${t}')">${t}</button>`).join('');
+      selectorHtml = `<div class="mat-chips">${extBtns}${tqBtns}</div>`;
+    } else {
+      selectorHtml = `<div class="mat-chips">` + chips.map(c => `<button type="button" class="chip-btn ${(v.origen || '') === c ? 'active' : ''}" onclick="setExtVal('${listKey}',${idx},'origen','${c}',true)">${c}</button>`).join('') + `</div>`;
+    }
     const inputsHtml = fields.map(([k, lbl, ph, st]) => `<div class="field-group"><label class="field-label">${lbl}</label><div class="input-status"><input id="inp_${listKey}_${idx}_${k}" type="text" inputmode="decimal" placeholder="${ph}" value="${esc(v[k])}" oninput="setExtVal('${listKey}',${idx},'${k}',this.value)" />${extStatusPicker(listKey, idx, st, v[st] || '')}</div></div>`).join('');
     return `<div class="sub-box">${head}
-      <div class="field-group"><label class="field-label">Origen</label>${chipHtml}<input type="text" placeholder="Escribe origen..." value="${esc(v.origen)}" oninput="setExtVal('${listKey}',${idx},'origen',this.value)" /></div>
+      <div class="field-group"><label class="field-label">Origen</label>${selectorHtml}<input type="text" placeholder="Escribe origen..." value="${esc(v.origen)}" oninput="setExtVal('${listKey}',${idx},'origen',this.value)" /></div>
       ${inputsHtml}<div class="outlier-box" id="warn_${listKey}_${idx}"></div></div>`;
   }).join('');
   return `<div class="card punto-card"><div class="sec-head-row"><div class="section-title">${title}</div><button type="button" class="btn-plus" onclick="addExtRow('${listKey}')">+</button></div>${cards}</div>`;
@@ -658,9 +697,9 @@ function renderExtSection(title, listKey, chips, fields) {
 
 function renderExtraccion() {
   const ex = state.extraccion;
-  const turnoChips = TURNOS.map(t => `<button type="button" class="chip-btn ${ex.turno === t ? 'active' : ''}" onclick="setExtMeta('turno','${t}',true)">${t}</button>`).join('');
+  const turnoPills = TURNOS.map(t => `<button type="button" class="pill-btn ${ex.turno === t ? 'active' : ''}" onclick="setExtMeta('turno','${t}',true)">${t}</button>`).join('');
   const headCard = `<div class="card"><div class="section-title">Turno y Observación</div>
-    <div class="field-group"><label class="field-label">Turno</label><div class="mat-chips">${turnoChips}</div><input type="text" placeholder="Ej. 18-6" value="${esc(ex.turno)}" oninput="setExtMeta('turno',this.value)" /></div>
+    <div class="field-group"><label class="field-label">Turno</label><div class="pills-grid cols-2">${turnoPills}</div></div>
     <div class="field-group"><label class="field-label">Observación</label><input type="text" placeholder="Ej. Realizar ajustes a parámetros fuera de Especificación" value="${esc(ex.obs)}" oninput="setExtMeta('obs',this.value)" /></div></div>`;
 
   const s1 = renderExtSection('Material Extraíble', 'meList', ['SILO DIARIO'], [
@@ -672,14 +711,14 @@ function renderExtraccion() {
     ['h', 'Humedad (%) — De 9 a 12', 'Ej. 10.64', 'hSt'],
     ['g', 'Grasa (%) — <= 0,8', 'Ej. 0.70', 'gSt']
   ]);
-  const s3 = renderExtSection('Aceite Crudo Producción', 'crList', ['EXT 300', 'EXT 200', 'TANQUE 4', 'TANQUE 5', 'TANQUE 6'], [
+  const s3 = renderExtSection('Aceite Crudo Producción', 'crList', [], [
     ['h', 'Humedad (%) — <= 1,0', 'Ej. 0.38', 'hSt'],
     ['a', 'Acidez (%) — <= 6,50', 'Ej. 2.19', 'aSt'],
     ['f', 'Finos (%) — <= 0,80', 'Ej. 0.33', 'fSt']
   ]);
-  const imgCard = `<div class="card"><div class="section-title">Tabla Imagen (Extracción-Producción)</div>
+  const imgCard = `<div class="card"><div class="section-title">Imagen para WhatsApp (Extracción-Producción)</div>
     <div class="img-preview-wrap"><img id="extImgPreview" alt="Tabla Extracción" /></div>
-    <div class="img-actions"><button type="button" class="btn-img-dl" onclick="downloadExtraccionImage()">Descargar PNG</button><button type="button" class="btn-img-wa" onclick="shareExtraccionImage()">Compartir Imagen WA</button></div></div>`;
+    <div class="img-actions"><button type="button" class="btn-img-dl" onclick="downloadExtraccionImage()">Descargar PNG</button><button type="button" class="btn-img-wa" onclick="shareExtraccionImage()">Enviar Imagen WA</button></div></div>`;
   return headCard + s1 + s2 + s3 + imgCard;
 }
 
@@ -690,13 +729,16 @@ function getMessage() {
   if (state.activeTemplate === 'laminacion') return msgLaminacion();
   if (state.activeTemplate === 'hojuela') return msgHojuela();
   if (state.activeTemplate === 'hierro') return msgHierro();
-  return msgExtraccion();
+  return '';
 }
 
 function updatePreview() {
+  if (state.activeTemplate === 'extraccion') {
+    if (typeof renderExtraccionImage === 'function') renderExtraccionImage();
+    return;
+  }
   const b = document.getElementById('previewBox');
   if (b) b.textContent = getMessage();
-  if (state.activeTemplate === 'extraccion' && typeof renderExtraccionImage === 'function') renderExtraccionImage();
 }
 
 function renderApp() {
@@ -705,6 +747,13 @@ function renderApp() {
     btn.classList.toggle('active', act);
     if (act) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   });
+
+  const btnL = document.getElementById('btnBottomLeft');
+  const btnR = document.getElementById('btnBottomRight');
+  const isExt = state.activeTemplate === 'extraccion';
+  if (btnL) btnL.textContent = isExt ? 'Descargar PNG' : 'Copiar';
+  if (btnR) btnR.textContent = isExt ? 'Enviar Imagen WA' : 'Enviar WhatsApp';
+
   let body = '';
   if (state.activeTemplate === 'lab_central') body = renderLabCentral();
   else if (state.activeTemplate === 'endospermo') body = renderEndospermo();
@@ -712,9 +761,11 @@ function renderApp() {
   else if (state.activeTemplate === 'hojuela') body = renderHojuela();
   else if (state.activeTemplate === 'hierro') body = renderHierro();
   else body = renderExtraccion();
-  document.getElementById('appContainer').innerHTML = body + `<div class="card"><div class="section-title">Vista previa texto WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
+
+  const textCard = isExt ? '' : `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
+  document.getElementById('appContainer').innerHTML = body + textCard;
   refreshAlerts();
-  if (state.activeTemplate === 'extraccion' && typeof renderExtraccionImage === 'function') renderExtraccionImage();
+  if (isExt && typeof renderExtraccionImage === 'function') renderExtraccionImage();
 }
 
 function clearCurrent() {
@@ -730,14 +781,16 @@ function confirmOutliers() {
   return confirm('⚠️ Se detectaron valores atípicos:\n\n' + out.join('\n') + '\n\n¿Deseas continuar de todas formas?');
 }
 
-function copyMessage() {
+function handleBottomLeft() {
+  if (state.activeTemplate === 'extraccion') { downloadExtraccionImage(); return; }
   if (!confirmOutliers()) return;
   const t = getMessage();
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => showToast('Mensaje copiado'));
   else { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); document.body.removeChild(a); showToast('Mensaje copiado'); }
 }
 
-function sendWhatsApp() {
+function handleBottomRight() {
+  if (state.activeTemplate === 'extraccion') { shareExtraccionImage(); return; }
   if (!confirmOutliers()) return;
   window.open('https://wa.me/?text=' + encodeURIComponent(getMessage()), '_blank');
 }
