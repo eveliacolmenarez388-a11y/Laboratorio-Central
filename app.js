@@ -28,6 +28,8 @@ const TURNOS = ['6-18', '18-6'];
 const OBS_OPTS = ['En Control', 'Realizar ajustes a parámetros Fuera de especificación'];
 const CRU_EXTS = ['EXT 300', 'EXT 200'];
 const CRU_TQS = ['TQ4', 'TQ5', 'TQ6'];
+const DESP_ORIGENES = ['T4', 'T5', 'T6'];
+const DESP_OBS_OPTS = ['Resultados en Control', 'Realizar ajustes a parámetros Fuera de especificación'];
 
 const RANGES = {
   h: { min: 6, max: 18, label: '%H' },
@@ -67,6 +69,10 @@ function newExtRow(listKey, origen = '') {
   return { origen, h: '', hSt: '', a: '', aSt: '', f: '', fSt: '' };
 }
 
+function newDespRow(origen = 'T4') {
+  return { origen, h: '', a: '', f: '' };
+}
+
 function defaultState() {
   return {
     activeTemplate: 'lab_central',
@@ -86,6 +92,11 @@ function defaultState() {
       meList: [newExtRow('meList', 'SILO DIARIO')],
       toList: [newExtRow('toList', 'EXT 300'), newExtRow('toList', 'EXT 200')],
       crList: [newExtRow('crList', 'EXT 300 - TQ4'), newExtRow('crList', 'EXT 200 - TQ5')]
+    },
+    despacho: {
+      turno: '18-6',
+      obs: 'Resultados en Control',
+      list: [newDespRow('T4')]
     }
   };
 }
@@ -123,7 +134,21 @@ function loadState() {
       toList: Array.isArray(extP.toList) && extP.toList.length ? extP.toList : def.extraccion.toList,
       crList: Array.isArray(extP.crList) && extP.crList.length ? extP.crList : def.extraccion.crList
     };
-    return { activeTemplate: p.activeTemplate || def.activeTemplate, lab_central: lab, molienda: mol, endospermo: endo, laminacion: lam, hojuela: hoj, hierro: hie, extraccion: ext };
+    const despP = p.despacho || {};
+    const despTurnoOk = TURNOS.includes(despP.turno) ? despP.turno : '18-6';
+    const despListOk = Array.isArray(despP.list) && despP.list.length
+      ? despP.list.map(r => {
+          const base = { ...newDespRow('T4'), ...(r || {}) };
+          base.origen = DESP_ORIGENES.includes(base.origen) ? base.origen : 'T4';
+          return base;
+        })
+      : def.despacho.list;
+    const desp = {
+      turno: despTurnoOk,
+      obs: despP.obs !== undefined ? despP.obs : def.despacho.obs,
+      list: despListOk
+    };
+    return { activeTemplate: p.activeTemplate || def.activeTemplate, lab_central: lab, molienda: mol, endospermo: endo, laminacion: lam, hojuela: hoj, hierro: hie, extraccion: ext, despacho: desp };
   } catch (e) { return def; }
 }
 
@@ -222,6 +247,42 @@ function applyExtFix(listKey, idx, field, fixedVal) {
   saveState(); renderApp(); showToast('Corregido a ' + fixedVal);
 }
 
+function setDespMeta(field, val, reRender = false, toggle = false) {
+  const cur = state.despacho[field] || '';
+  state.despacho[field] = (toggle && cur === val) ? '' : val;
+  saveState();
+  if (reRender) renderApp();
+  else updatePreview();
+}
+
+function addDespRow() {
+  const usados = state.despacho.list.map(r => r.origen);
+  const nextOrig = DESP_ORIGENES.find(o => !usados.includes(o)) || 'T4';
+  state.despacho.list.push(newDespRow(nextOrig));
+  saveState(); renderApp();
+}
+
+function removeDespRow(idx) {
+  state.despacho.list.splice(idx, 1);
+  if (!state.despacho.list.length) state.despacho.list.push(newDespRow('T4'));
+  saveState(); renderApp();
+}
+
+function setDespVal(idx, field, val, reRender = false) {
+  if (!state.despacho.list[idx]) return;
+  if (field === 'origen' && !DESP_ORIGENES.includes(val)) val = 'T4';
+  state.despacho.list[idx][field] = val;
+  saveState();
+  if (reRender) { renderApp(); return; }
+  refreshAlerts(); updatePreview();
+}
+
+function applyDespFix(idx, field, fixedVal) {
+  if (!state.despacho.list[idx]) return;
+  state.despacho.list[idx][field] = fixedVal;
+  saveState(); renderApp(); showToast('Corregido a ' + fixedVal);
+}
+
 function applyFix(tpl, id, field, fixedVal) {
   if (!state[tpl].values[id]) state[tpl].values[id] = {};
   state[tpl].values[id][field] = fixedVal;
@@ -283,6 +344,29 @@ function evalExtList(listKey, rules) {
   });
 }
 
+function evalDespList() {
+  const rules = [
+    ['h', 'cru_h', 'Humedad (%)'],
+    ['a', 'cru_a', 'Acidez (%)'],
+    ['f', 'cru_f', 'Finos (%)']
+  ];
+  state.despacho.list.forEach((v, idx) => {
+    const box = document.getElementById(`warn_desp_${idx}`);
+    const alerts = [];
+    rules.forEach(([field, type, label]) => {
+      const res = checkOutlier(type, v[field] || '');
+      const inp = document.getElementById(`inp_desp_${idx}_${field}`);
+      if (inp) inp.classList.toggle('inp-outlier', !!res);
+      if (res) {
+        const text = res.msg.replace(RANGES[type].label, label);
+        const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyDespFix(${idx},'${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
+        alerts.push(`<div class="outlier-alert"><span>${escHtml(text)}</span>${btn}</div>`);
+      }
+    });
+    if (box) box.innerHTML = alerts.join('');
+  });
+}
+
 function refreshAlerts() {
   const t = state.activeTemplate;
   if (t === 'lab_central') {
@@ -319,6 +403,8 @@ function refreshAlerts() {
     evalExtList('meList', [['h', 'ext_h'], ['g', 'ext_g'], ['a', 'ext_a']]);
     evalExtList('toList', [['h', 'tor_h'], ['g', 'tor_g']]);
     evalExtList('crList', [['h', 'cru_h'], ['a', 'cru_a'], ['f', 'cru_f']]);
+  } else if (t === 'despacho') {
+    evalDespList();
   }
 }
 
@@ -366,6 +452,13 @@ function collectOutliers() {
     state.extraccion.meList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Mat. Extraíble #${i + 1}`; check(`${tg} (H)`, 'ext_h', v.h); check(`${tg} (G)`, 'ext_g', v.g); check(`${tg} (A)`, 'ext_a', v.a); });
     state.extraccion.toList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Torta #${i + 1}`; check(`${tg} (H)`, 'tor_h', v.h); check(`${tg} (G)`, 'tor_g', v.g); });
     state.extraccion.crList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Crudo #${i + 1}`; check(`${tg} (H)`, 'cru_h', v.h); check(`${tg} (A)`, 'cru_a', v.a); check(`${tg} (F)`, 'cru_f', v.f); });
+  } else if (t === 'despacho') {
+    state.despacho.list.forEach((v, i) => {
+      const tg = `Despacho ${v.origen || ('#' + (i + 1))}`;
+      check(`${tg} (H)`, 'cru_h', v.h);
+      check(`${tg} (A)`, 'cru_a', v.a);
+      check(`${tg} (F)`, 'cru_f', v.f);
+    });
   }
   return list;
 }
@@ -849,6 +942,51 @@ function renderExtraccion() {
   return headCard + s1 + s2 + s3 + imgCard;
 }
 
+/* --- 8. EXTRACCIÓN - DESPACHO (Solo imagen) --- */
+function renderDespacho() {
+  const dp = state.despacho;
+  const turnoPills = TURNOS.map(t => `<button type="button" class="pill-btn ${dp.turno === t ? 'active' : ''}" onclick="setDespMeta('turno','${t}',true)">${t}</button>`).join('');
+  const obsChips = DESP_OBS_OPTS.map(o => `<button type="button" class="chip-btn ${dp.obs === o ? 'active' : ''}" onclick="setDespMeta('obs','${o}',true,true)">${o}</button>`).join('');
+
+  const headCard = `<div class="card"><div class="section-title">Turno y Observación</div>
+    <div class="field-group"><label class="field-label">Turno</label><div class="pills-grid cols-2">${turnoPills}</div></div>
+    <div class="field-group"><label class="field-label">Observación</label><div class="mat-chips">${obsChips}</div><input type="text" placeholder="Selecciona o escribe observación..." value="${esc(dp.obs)}" oninput="setDespMeta('obs',this.value)" /></div></div>`;
+
+  const rowsHtml = dp.list.map((v, idx) => {
+    const head = dp.list.length > 1
+      ? `<div class="sub-head"><span class="sub-title">Registro #${idx + 1}</span><button type="button" class="btn-remove" onclick="removeDespRow(${idx})">Quitar</button></div>`
+      : '';
+    const origenOpts = DESP_ORIGENES.map(o => `<option value="${o}" ${v.origen === o ? 'selected' : ''}>${o}</option>`).join('');
+    return `<div class="sub-box">${head}
+      <div class="field-group">
+        <label class="field-label">Origen (validador T4 / T5 / T6)</label>
+        <select id="inp_desp_${idx}_origen" onchange="setDespVal(${idx},'origen',this.value)" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;background:#fff;color:#111827;">${origenOpts}</select>
+      </div>
+      <div class="field-group">
+        <label class="field-label">Humedad (%) — &lt;= 1,0</label>
+        <input id="inp_desp_${idx}_h" type="text" inputmode="decimal" placeholder="Ej. 0,35" value="${esc(v.h)}" oninput="setDespVal(${idx},'h',this.value)" />
+      </div>
+      <div class="field-group">
+        <label class="field-label">Acidez (%) — &lt;= 6,50</label>
+        <input id="inp_desp_${idx}_a" type="text" inputmode="decimal" placeholder="Ej. 3,02" value="${esc(v.a)}" oninput="setDespVal(${idx},'a',this.value)" />
+      </div>
+      <div class="field-group">
+        <label class="field-label">Finos (%) — &lt;= 0,80</label>
+        <input id="inp_desp_${idx}_f" type="text" inputmode="decimal" placeholder="Ej. 0,35" value="${esc(v.f)}" oninput="setDespVal(${idx},'f',this.value)" />
+      </div>
+      <div class="outlier-box" id="warn_desp_${idx}"></div>
+    </div>`;
+  }).join('');
+
+  const dataCard = `<div class="card punto-card"><div class="sec-head-row"><div class="section-title">Aceite Crudo Despacho</div><button type="button" class="btn-plus" onclick="addDespRow()">+</button></div>${rowsHtml}</div>`;
+
+  const imgCard = `<div class="card"><div class="section-title">Imagen para WhatsApp (Extracción - Despacho)</div>
+    <div class="img-preview-wrap"><img id="despImgPreview" alt="Tabla Extracción - Despacho" /></div>
+    <div class="img-actions"><button type="button" class="btn-img-dl" onclick="downloadDespachoImage()">Descargar PNG</button><button type="button" class="btn-img-wa" onclick="shareDespachoImage()">Enviar Imagen WA</button></div></div>`;
+
+  return headCard + dataCard + imgCard;
+}
+
 /* --- GENERAL --- */
 function getMessage() {
   if (state.activeTemplate === 'lab_central') return msgLabCentral();
@@ -865,6 +1003,10 @@ function updatePreview() {
     if (typeof renderExtraccionImage === 'function') renderExtraccionImage();
     return;
   }
+  if (state.activeTemplate === 'despacho') {
+    if (typeof renderDespachoImage === 'function') renderDespachoImage();
+    return;
+  }
   const b = document.getElementById('previewBox');
   if (b) b.textContent = getMessage();
 }
@@ -879,8 +1021,10 @@ function renderApp() {
   const btnL = document.getElementById('btnBottomLeft');
   const btnR = document.getElementById('btnBottomRight');
   const isExt = state.activeTemplate === 'extraccion';
-  if (btnL) btnL.textContent = isExt ? 'Descargar PNG' : 'Copiar';
-  if (btnR) btnR.textContent = isExt ? 'Enviar Imagen WA' : 'Enviar WhatsApp';
+  const isDesp = state.activeTemplate === 'despacho';
+  const isImgTpl = isExt || isDesp;
+  if (btnL) btnL.textContent = isImgTpl ? 'Descargar PNG' : 'Copiar';
+  if (btnR) btnR.textContent = isImgTpl ? 'Enviar Imagen WA' : 'Enviar WhatsApp';
 
   let body = '';
   if (state.activeTemplate === 'lab_central') body = renderLabCentral();
@@ -889,12 +1033,14 @@ function renderApp() {
   else if (state.activeTemplate === 'laminacion') body = renderLaminacion();
   else if (state.activeTemplate === 'hojuela') body = renderHojuela();
   else if (state.activeTemplate === 'hierro') body = renderHierro();
-  else body = renderExtraccion();
+  else if (state.activeTemplate === 'extraccion') body = renderExtraccion();
+  else body = renderDespacho();
 
-  const textCard = isExt ? '' : `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
+  const textCard = isImgTpl ? '' : `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
   document.getElementById('appContainer').innerHTML = body + textCard;
   refreshAlerts();
   if (isExt && typeof renderExtraccionImage === 'function') renderExtraccionImage();
+  if (isDesp && typeof renderDespachoImage === 'function') renderDespachoImage();
 }
 
 function clearCurrent() {
@@ -912,6 +1058,7 @@ function confirmOutliers() {
 
 function handleBottomLeft() {
   if (state.activeTemplate === 'extraccion') { downloadExtraccionImage(); return; }
+  if (state.activeTemplate === 'despacho') { downloadDespachoImage(); return; }
   if (!confirmOutliers()) return;
   const t = getMessage();
   if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => showToast('Mensaje copiado'));
@@ -920,6 +1067,7 @@ function handleBottomLeft() {
 
 function handleBottomRight() {
   if (state.activeTemplate === 'extraccion') { shareExtraccionImage(); return; }
+  if (state.activeTemplate === 'despacho') { shareDespachoImage(); return; }
   if (!confirmOutliers()) return;
   window.open('https://wa.me/?text=' + encodeURIComponent(getMessage()), '_blank');
 }
