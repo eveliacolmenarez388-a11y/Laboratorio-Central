@@ -305,53 +305,21 @@ function checkOutlier(type, raw) {
     if (cand >= cfg.min && cand <= cfg.max) fix = cand.toFixed(2);
   }
   const msg = fix
-    ? `⚠️ ${cfg.label} atípico (${s}). ¿Quisiste decir ${fix}?`
-    : `⚠️ ${cfg.label} fuera de especificación (${cfg.min}–${cfg.max})`;
+    ? `⚠️ ${cfg.label} atípico (${s}). ¿Quisiste decir ${fix}?` : `⚠️ ${cfg.label} fuera de especificación (${cfg.min}–${cfg.max})`;
   return { msg, fix };
 }
 
 function evalGroup(tpl, id, groupId, items) {
-  const box = document.getElementById(`warn_${tpl}_${id}_${groupId}`);
-  const alerts = [];
-  items.forEach(([field, type, customLabel]) => {
-    const val = (state[tpl].values[id] || {})[field] || '';
-    const res = checkOutlier(type, val);
-    const inp = document.getElementById(`inp_${tpl}_${id}_${field}`);
+  const box = document.getElementById(`warn_${tpl}_${id}_${groupId}`); const alerts = []; items.forEach(([field, type, customLabel]) => { const val = (state[tpl].values[id] \vert{}\vert{} {})[field] \vert{}\vert{} ''; const res = checkOutlier(type, val); const inp = document.getElementById(`inp_${tpl}_${id}_${field}`);
     if (inp) inp.classList.toggle('inp-outlier', !!res);
     if (res) {
       const text = customLabel ? res.msg.replace(RANGES[type].label, customLabel) : res.msg;
       const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyFix('${tpl}','${id}','${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
-      alerts.push(`<div class="outlier-alert"><span>${escHtml(text)}</span>${btn}</div>`);
-    }
-  });
-  if (box) box.innerHTML = alerts.join('');
-}
-
-function evalExtList(listKey, rules) {
-  state.extraccion[listKey].forEach((v, idx) => {
-    const box = document.getElementById(`warn_${listKey}_${idx}`);
-    const alerts = [];
-    rules.forEach(([field, type]) => {
-      const res = checkOutlier(type, v[field] || '');
-      const inp = document.getElementById(`inp_${listKey}_${idx}_${field}`);
+      alerts.push(`<div class="outlier-alert"><span>${escHtml(text)}</span>${btn}</div>`); } }); if (box) box.innerHTML = alerts.join(''); }  function evalExtList(listKey, rules) { state.extraccion[listKey].forEach((v, idx) => { const box = document.getElementById(`warn_${listKey}_${idx}`); const alerts = []; rules.forEach(([field, type]) => { const res = checkOutlier(type, v[field] \vert{}\vert{} ''); const inp = document.getElementById(`inp_${listKey}_${idx}_${field}`);
       if (inp) inp.classList.toggle('inp-outlier', !!res);
       if (res) {
         const btn = res.fix ? `<button type="button" class="btn-fix" onclick="applyExtFix('${listKey}',${idx},'${field}','${res.fix}')">Corregir a ${res.fix}</button>` : '';
-        alerts.push(`<div class="outlier-alert"><span>${escHtml(res.msg)}</span>${btn}</div>`);
-      }
-    });
-    if (box) box.innerHTML = alerts.join('');
-  });
-}
-
-function evalDespList() {
-  const rules = [
-    ['h', 'cru_h', 'Humedad (%)'],
-    ['a', 'cru_a', 'Acidez (%)'],
-    ['f', 'cru_f', 'Finos (%)']
-  ];
-  state.despacho.list.forEach((v, idx) => {
-    const box = document.getElementById(`warn_desp_${idx}`);
+        alerts.push(`<div class="outlier-alert"><span>${escHtml(res.msg)}</span>${btn}</div>`); } }); if (box) box.innerHTML = alerts.join(''); }); }  function evalDespList() { const rules = [ ['h', 'cru_h', 'Humedad (\%)'], ['a', 'cru_a', 'Acidez (\%)'], ['f', 'cru_f', 'Finos (\%)'] ]; state.despacho.list.forEach((v, idx) => { const box = document.getElementById(`warn_desp_${idx}`);
     const alerts = [];
     rules.forEach(([field, type, label]) => {
       const res = checkOutlier(type, v[field] || '');
@@ -411,53 +379,36 @@ function refreshAlerts() {
 function collectOutliers() {
   const list = [];
   const t = state.activeTemplate;
-  const check = (who, type, raw) => { const r = checkOutlier(type, raw); if (r) list.push(`• ${who}: ${raw}${r.fix ? ` (¿${r.fix}?)` : ''}`); };
-  if (t === 'lab_central') {
-    LAB_PUNTOS.filter(p => state.lab_central.activePuntos.includes(p)).forEach(p => {
-      const v = state.lab_central.values[p] || {};
-      check(`${LAB_LABELS[p]} (%H)`, 'h', v.h); check(`${LAB_LABELS[p]} (%G)`, 'g', v.g);
-      check(`${LAB_LABELS[p]} (*L)`, 'l', v.l); check(`${LAB_LABELS[p]} (*b)`, 'b', v.b);
-      check(`${LAB_LABELS[p]} (Viscosidad)`, 'visc', v.visc);
+  const check = (who, type, raw) => { const r = checkOutlier(type, raw); if (r) list.push(`• ${who}:${raw}${r.fix ? ` (¿${r.fix}?)` : ''}`); }; if (t === 'lab_central') { LAB_PUNTOS.filter(p => state.lab_central.activePuntos.includes(p)).forEach(p => { const v = state.lab_central.values[p] \vert{}\vert{} {}; check(`${LAB_LABELS[p]} (%H)`, 'h', v.h); check(`${LAB_LABELS[p]} (\%G)`, 'g', v.g); check(`${LAB_LABELS[p]} (*L)`, 'l', v.l); check(`${LAB_LABELS[p]} (*b)`, 'b', v.b); check(`${LAB_LABELS[p]} (Viscosidad)`, 'visc', v.visc);
     });
   } else if (t === 'molienda') {
     MOLIENDA_PUNTOS.filter(p => state.molienda.activePuntos.includes(p)).forEach(p => {
       const v = state.molienda.values[p] || {};
-      check(`${p} (%H)`, 'h', v.h); check(`${p} (%G)`, 'g', v.g);
+      check(`${p} (\%H)`, 'h', v.h); check(`${p} (%G)`, 'g', v.g);
       check(`${p} (*L)`, 'l', v.l); check(`${p} (*b)`, 'b', v.b);
-      check(`${p} (Viscosidad)`, 'visc', v.visc);
-    });
-  } else if (t === 'endospermo') {
-    ENDO_PUNTOS.filter(p => state.endospermo.activePuntos.includes(p)).forEach(p => {
-      const v = state.endospermo.values[p] || {};
-      check(`${p} (%G)`, 'g', v.g); check(`${p} (%H)`, 'h', v.h); check(`${p} (HME)`, 'hme', v.hme);
+      check(`${p} (Viscosidad)`, 'visc', v.visc); }); } else if (t === 'endospermo') { ENDO_PUNTOS.filter(p => state.endospermo.activePuntos.includes(p)).forEach(p => { const v = state.endospermo.values[p] \vert{}\vert{} {}; check(`${p} (%G)`, 'g', v.g); check(`${p} (\%H)`, 'h', v.h); check(`${p} (HME)`, 'hme', v.hme);
     });
   } else if (t === 'laminacion') {
     LAM_LINEAS.filter(l => state.laminacion.activeLineas.includes(l)).forEach(l => {
       const v = state.laminacion.values[l] || {};
-      check(`Laminación ${l.slice(1)} (%H)`, 'h', v.h); check(`Laminación ${l.slice(1)} (*L)`, 'l', v.l);
+      check(`Laminación ${l.slice(1)} (\%H)`, 'h', v.h); check(`Laminación ${l.slice(1)} (*L)`, 'l', v.l);
       check(`Laminación ${l.slice(1)} (*b)`, 'b', v.b); check(`Laminación ${l.slice(1)} (Viscosidad)`, 'visc', v.visc);
     });
   } else if (t === 'hojuela') {
     HOJUELA_LINEAS.filter(l => state.hojuela.activeLineas.includes(l)).forEach(l => {
       const v = state.hojuela.values[l] || {};
-      check(`Laminación ${l.slice(1)} (%H)`, 'h', v.h); check(`Laminación ${l.slice(1)} (%G)`, 'g', v.g);
+      check(`Laminación ${l.slice(1)} (\%H)`, 'h', v.h); check(`Laminación ${l.slice(1)} (%G)`, 'g', v.g);
       check(`Laminación ${l.slice(1)} (M#3.5)`, 'malla', v.m35); check(`Laminación ${l.slice(1)} (M#6)`, 'malla', v.m6);
       check(`Laminación ${l.slice(1)} (M#80)`, 'malla', v.m80); check(`Laminación ${l.slice(1)} (Fondo)`, 'malla', v.fondo);
     });
   } else if (t === 'hierro') {
     HIERRO_PUNTOS.filter(p => state.hierro.activePuntos.includes(p)).forEach(p => {
-      check(`${p} (Hierro)`, 'hierro', (state.hierro.values[p] || {}).val);
-    });
-  } else if (t === 'extraccion') {
-    state.extraccion.meList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Mat. Extraíble #${i + 1}`; check(`${tg} (H)`, 'ext_h', v.h); check(`${tg} (G)`, 'ext_g', v.g); check(`${tg} (A)`, 'ext_a', v.a); });
-    state.extraccion.toList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Torta #${i + 1}`; check(`${tg} (H)`, 'tor_h', v.h); check(`${tg} (G)`, 'tor_g', v.g); });
+      check(`${p} (Hierro)`, 'hierro', (state.hierro.values[p] \vert{}\vert{} {}).val); }); } else if (t === 'extraccion') { state.extraccion.meList.forEach((v, i) => { const tg = (v.origen \vert{}\vert{} '').trim() \vert{}\vert{} `Mat. Extraíble #${i + 1}`; check(`${tg} (H)`, 'ext_h', v.h); check(`${tg} (G)`, 'ext_g', v.g); check(`${tg} (A)`, 'ext_a', v.a); }); state.extraccion.toList.forEach((v, i) => { const tg = (v.origen \vert{}\vert{} '').trim() \vert{}\vert{} `Torta #${i + 1}`; check(`${tg} (H)`, 'tor_h', v.h); check(`${tg} (G)`, 'tor_g', v.g); });
     state.extraccion.crList.forEach((v, i) => { const tg = (v.origen || '').trim() || `Crudo #${i + 1}`; check(`${tg} (H)`, 'cru_h', v.h); check(`${tg} (A)`, 'cru_a', v.a); check(`${tg} (F)`, 'cru_f', v.f); });
   } else if (t === 'despacho') {
     state.despacho.list.forEach((v, i) => {
-      const tg = `Despacho ${v.origen || ('#' + (i + 1))}`;
-      check(`${tg} (H)`, 'cru_h', v.h);
-      check(`${tg} (A)`, 'cru_a', v.a);
-      check(`${tg} (F)`, 'cru_f', v.f);
+      const tg = `Despacho ${v.origen \vert{}\vert{} ('#' + (i + 1))}`; check(`${tg} (H)`, 'cru_h', v.h);
+      check(`${tg} (A)`, 'cru_a', v.a); check(`${tg} (F)`, 'cru_f', v.f);
     });
   }
   return list;
@@ -473,36 +424,7 @@ function statusPicker(tpl, id, field, cur, sz = '') {
 function extStatusPicker(listKey, idx, field, cur) {
   return `<div class="st-grp">` + EMOJIS.map(em => {
     const cls = cur === em ? (em === '❌' ? 'err' : em === '⚠️' ? 'warn' : 'ok') : '';
-    return `<button type="button" class="st-btn ${cls}" onclick="setExtStatus(this,'${listKey}',${idx},'${field}','${em}')">${em}</button>`;
-  }).join('') + `</div>`;
-}
-
-function setStatus(btn, tpl, id, field, em) {
-  if (!state[tpl].values[id]) state[tpl].values[id] = {};
-  const next = state[tpl].values[id][field] === em ? '' : em;
-  state[tpl].values[id][field] = next;
-  saveState();
-  btn.parentElement.querySelectorAll('.st-btn').forEach(b => {
-    b.className = 'st-btn' + (b.textContent === next ? (next === '❌' ? ' err' : next === '⚠️' ? ' warn' : ' ok') : '');
-  });
-  updatePreview();
-}
-
-/* --- 1. PT (Núcleos N1, N4, N5, N6) --- */
-function msgLabCentral() {
-  const { activePuntos, materials, values } = state.lab_central;
-  const matLines = [];
-  MAT_GRUPOS.forEach(g => { const m = (materials[g] || '').trim(); if (m) matLines.push(`${g}: ${m}`); });
-  const hg = [], col = [], visc = [];
-  LAB_PUNTOS.forEach(p => {
-    if (!activePuntos.includes(p) || !values[p]) return;
-    const v = values[p];
-    const h = (v.h || '').trim(), g = (v.g || '').trim();
-    if (h || g) hg.push(`${p}. ${h}/${g}${v.hgSt || ''}`);
-    const l = (v.l || '').trim(), b = (v.b || '').trim();
-    if (l || b) col.push(`${p}. ${l}/${b}${v.colSt || ''}`);
-    const vi = (v.visc || '').trim();
-    if (vi) visc.push(`${p}. ${vi}${v.viscSt || ''}`);
+    return `<button type="button" class="st-btn ${cls}" onclick="setExtStatus(this,'${listKey}',${idx},'${field}','${em}')">${em}</button>`; }).join('') + `</div>`; }  function setStatus(btn, tpl, id, field, em) { if (!state[tpl].values[id]) state[tpl].values[id] = {}; const next = state[tpl].values[id][field] === em ? '' : em; state[tpl].values[id][field] = next; saveState(); btn.parentElement.querySelectorAll('.st-btn').forEach(b => { b.className = 'st-btn' + (b.textContent === next ? (next === '❌' ? ' err' : next === '⚠️' ? ' warn' : ' ok') : ''); }); updatePreview(); }  /* --- 1. PT (Núcleos N1, N4, N5, N6) --- */ function msgLabCentral() { const { activePuntos, materials, values } = state.lab_central; const matLines = []; MAT_GRUPOS.forEach(g => { const m = (materials[g] \vert{}\vert{} '').trim(); if (m) matLines.push(`${g}: ${m}`); }); const hg = [], col = [], visc = []; LAB_PUNTOS.forEach(p => { if (!activePuntos.includes(p) \vert{}\vert{} !values[p]) return; const v = values[p]; const h = (v.h \vert{}\vert{} '').trim(), g = (v.g \vert{}\vert{} '').trim(); if (h \vert{}\vert{} g) hg.push(`${p}. ${h}/${g}${v.hgSt \vert{}\vert{} ''}`); const l = (v.l \vert{}\vert{} '').trim(), b = (v.b \vert{}\vert{} '').trim(); if (l \vert{}\vert{} b) col.push(`${p}. ${l}/${b}${v.colSt \vert{}\vert{} ''}`); const vi = (v.visc \vert{}\vert{} '').trim(); if (vi) visc.push(`${p}. ${vi}${v.viscSt || ''}`);
   });
   const sec = ['*LABORATORIO CENTRAL*'];
   if (matLines.length) sec.push('*NÚCLEOS*\n' + matLines.join('\n'));
@@ -557,34 +479,18 @@ function renderLabCentral() {
         </div>
       </div>`;
     }).join('');
-  return `${matCard}<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`;
-}
-
-/* --- 2. MOLIENDA --- */
-function msgMolienda() {
-  const { activePuntos, values } = state.molienda;
-  const hg = [], col = [], visc = [];
-  MOLIENDA_PUNTOS.forEach(p => {
-    if (!activePuntos.includes(p) || !values[p]) return;
-    const v = values[p];
-    const tipoTag = v.tipo ? ` _${v.tipo}_` : '';
+  return `${matCard}<div class="card"><div class="section-title">Puntos a reportar (oculta los vacíos)</div><div class="pills-grid">${pills}</div></div>${cards}`; }  /* --- 2. MOLIENDA --- */ function msgMolienda() { const { activePuntos, values } = state.molienda; const hg = [], col = [], visc = []; MOLIENDA_PUNTOS.forEach(p => { if (!activePuntos.includes(p) \vert{}\vert{} !values[p]) return; const v = values[p]; const tipoTag = v.tipo ? ` _${v.tipo}_` : '';
     let tagged = false;
 
     const h = (v.h || '').trim(), g = (v.g || '').trim();
     if (h || g) {
-      hg.push(`${p}. ${h}/${g}${v.hgSt || ''}${tipoTag}`);
-      tagged = true;
-    }
-
-    const l = (v.l || '').trim(), b = (v.b || '').trim();
-    if (l || b) {
-      col.push(`${p}. ${l}/${b}${v.colSt || ''}${!tagged ? tipoTag : ''}`);
+      hg.push(`${p}.${h}/${g}${v.hgSt || ''}${tipoTag}`); tagged = true; }  const l = (v.l \vert{}\vert{} '').trim(), b = (v.b \vert{}\vert{} '').trim(); if (l \vert{}\vert{} b) { col.push(`${p}. ${l}/${b}${v.colSt \vert{}\vert{} ''}${!tagged ? tipoTag : ''}`);
       tagged = true;
     }
 
     const vi = (v.visc || '').trim();
     if (vi) {
-      visc.push(`${p}. ${vi}${v.viscSt || ''}${!tagged ? tipoTag : ''}`);
+      visc.push(`${p}.${vi}${v.viscSt \vert{}\vert{} ''}${!tagged ? tipoTag : ''}`);
       tagged = true;
     }
   });
@@ -604,7 +510,7 @@ function renderMolienda() {
     ? `<div class="card empty-hint">Selecciona arriba H1, H2 o H3 para reportar.</div>`
     : active.map(p => {
       const v = values[p] || {};
-      const tipos = TIPOS_BMI.map(t => `<button type="button" class="tipo-btn ${(v.tipo || '') === t.v ? 'active' : ''}" onclick="setVal('molienda','${p}','tipo','${t.v}',true)">${t.l}</button>`).join('');
+      const tipos = TIPOS_BMI.map(t => `<button type="button" class="tipo-btn ${(v.tipo \vert{}\vert{} '') === t.v ? 'active' : ''}" onclick="setVal('molienda','${p}','tipo','${t.v}',true)">${t.l}</button>`).join('');
       return `<div class="card punto-card">
         <div class="punto-header"><span class="punto-badge">${p}</span><button type="button" class="btn-remove" onclick="removeItem('molienda','activePuntos','${p}')">Quitar</button></div>
         <div class="field-group">
@@ -616,481 +522,4 @@ function renderMolienda() {
           </div>
           <div class="outlier-box" id="warn_molienda_${p}_hg"></div>
         </div>
-        <div class="field-group">
-          <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('molienda', p, 'colSt', v.colSt || '', 'compact')}</div>
-          <div class="dual-input">
-            <input id="inp_molienda_${p}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('molienda','${p}','l',this.value)" />
-            <span class="slash-sep">/</span>
-            <input id="inp_molienda_${p}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('molienda','${p}','b',this.value)" />
-          </div>
-          <div class="outlier-box" id="warn_molienda_${p}_col"></div>
-        </div>
-        <div class="field-group">
-          <label class="field-label">VISCOSIDAD</label>
-          <div class="input-status">
-            <input id="inp_molienda_${p}_visc" type="text" inputmode="decimal" placeholder="Ej. 127.89" value="${esc(v.visc)}" oninput="setVal('molienda','${p}','visc',this.value)" />
-            ${statusPicker('molienda', p, 'viscSt', v.viscSt || '')}
-          </div>
-          <div class="outlier-box" id="warn_molienda_${p}_visc"></div>
-        </div>
-        <div class="field-group"><label class="field-label">Producto</label><div class="tipo-group">${tipos}</div></div>
-      </div>`;
-    }).join('');
-  return `<div class="card"><div class="section-title">Humidificador</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
-}
-
-/* --- 3. DEGERMINACIÓN --- */
-function msgEndospermo() {
-  const { hora, activePuntos, values } = state.endospermo;
-  const groups = { Amarillo: [], Blanco: [], Mezcla: [], Integral: [], '': [] };
-  const order = ['Amarillo', 'Blanco', 'Mezcla', 'Integral', ''];
-
-  ENDO_PUNTOS.forEach(p => {
-    if (!activePuntos.includes(p) || !values[p]) return;
-    const v = values[p];
-    const g = (v.g || '').trim();
-    const h = (v.h || '').trim();
-    const hme = (v.hme || '').trim();
-    if (!g && !h && !hme) return;
-
-    const tipo = v.tipo !== undefined ? v.tipo : 'Blanco';
-    const target = groups[tipo] !== undefined ? tipo : '';
-    const lns = [];
-    if (g || h) lns.push(`${p}: ${g}/${h}${v.st ? ' ' + v.st : ''}`);
-    if (hme) lns.push(`HME: ${hme}${v.hmeSt ? ' ' + v.hmeSt : ''}`);
-    groups[target].push(lns.join('\n'));
-  });
-
-  const hasData = order.some(k => groups[k].length > 0);
-  const horaTxt = (hora || '').trim();
-  let head = `Resultados de Grit\n%Grasa/%Humedad`;
-  if (horaTxt) head += `\nHora: ${horaTxt}`;
-
-  if (!hasData) return head + '\n\n(Sin puntos cargados)';
-
-  const blocks = [];
-  order.forEach(k => {
-    if (!groups[k].length) return;
-    const title = k ? `_Grits ${k}_\n\n` : '';
-    blocks.push(title + groups[k].join('\n'));
-  });
-
-  return head + '\n\n' + blocks.join('\n\n');
-}
-
-function renderEndospermo() {
-  const { hora, activePuntos, values } = state.endospermo;
-  const active = ENDO_PUNTOS.filter(p => activePuntos.includes(p));
-  const pills = ENDO_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('endospermo','activePuntos','${p}')">${p}</button>`).join('');
-  const cards = !active.length
-    ? `<div class="card empty-hint">Selecciona arriba P2, P3 o P4 a reportar.</div>`
-    : active.map(p => {
-      const v = values[p] || { tipo: 'Blanco' };
-      const tipos = ENDO_TIPOS.map(t => `<button type="button" class="tipo-btn ${(v.tipo ?? 'Blanco') === t.v ? 'active' : ''}" onclick="setVal('endospermo','${p}','tipo','${t.v}',true)">${t.l}</button>`).join('');
-      return `<div class="card punto-card">
-        <div class="punto-header"><span class="punto-badge">${p}</span><button type="button" class="btn-remove" onclick="removeItem('endospermo','activePuntos','${p}')">Quitar</button></div>
-        <div class="field-group">
-          <div class="field-label"><span>%G / %H</span>${statusPicker('endospermo', p, 'st', v.st || '', 'compact')}</div>
-          <div class="dual-input">
-            <input id="inp_endospermo_${p}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('endospermo','${p}','g',this.value)" />
-            <span class="slash-sep">/</span>
-            <input id="inp_endospermo_${p}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('endospermo','${p}','h',this.value)" />
-          </div>
-          <div class="outlier-box" id="warn_endospermo_${p}_gh"></div>
-        </div>
-        <div class="field-group">
-          <label class="field-label">HME</label>
-          <div class="input-status">
-            <input id="inp_endospermo_${p}_hme" type="text" inputmode="decimal" placeholder="Ej. 7,96" value="${esc(v.hme)}" oninput="setVal('endospermo','${p}','hme',this.value)" />
-            ${statusPicker('endospermo', p, 'hmeSt', v.hmeSt || '')}
-          </div>
-          <div class="outlier-box" id="warn_endospermo_${p}_hme"></div>
-        </div>
-        <div class="field-group"><label class="field-label">Tipo de maíz</label><div class="tipo-group">${tipos}</div></div>
-      </div>`;
-    }).join('');
-  return `<div class="card"><div class="section-title">Hora del reporte (opcional)</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('endospermo',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('endospermo')">Ahora</button></div></div>
-    <div class="card"><div class="section-title">Plantas a Reportar</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
-}
-
-/* --- 4. LAMINACIÓN --- */
-function msgLaminacion() {
-  const { hora, activeLineas, values } = state.laminacion;
-  const hArr = [], cArr = [], vArr = [];
-  LAM_LINEAS.forEach(l => {
-    if (!activeLineas.includes(l) || !values[l]) return;
-    const v = values[l];
-    const tipoTag = v.tipo ? ` _${v.tipo}_` : '';
-    let tagged = false;
-
-    if ((v.h || '').trim()) {
-      hArr.push(`${l}. ${v.h.trim()}${v.hSt || ''}${tipoTag}`);
-      tagged = true;
-    }
-    const cl = (v.l || '').trim(), cb = (v.b || '').trim();
-    if (cl || cb) {
-      cArr.push(`${l}. ${cl}/${cb}${v.cSt || ''}${!tagged ? tipoTag : ''}`);
-      tagged = true;
-    }
-    if ((v.visc || '').trim()) {
-      vArr.push(`${l}. ${v.visc.trim()}${v.vSt || ''}${!tagged ? tipoTag : ''}`);
-      tagged = true;
-    }
-  });
-  const head = `*LABORATORIO CENTRAL*\n\n*LAMINACIÓN*\n\nHora: ${(hora || '').trim() || '--:--'}`;
-  const blocks = [];
-  if (hArr.length) blocks.push(`*%H*\n\n${hArr.join('\n')}`);
-  if (cArr.length) blocks.push(`*COLOR *L/*b*\n\n${cArr.join('\n')}`);
-  if (vArr.length) blocks.push(`${blocks.length ? '\n' : ''}*VISCOSIDAD*\n\n${vArr.join('\n')}`);
-  return blocks.length ? head + '\n\n' + blocks.join('\n\n') : head + '\n\n(Sin datos cargados)';
-}
-
-function renderLaminacion() {
-  const { hora, activeLineas, values } = state.laminacion;
-  const active = LAM_LINEAS.filter(l => activeLineas.includes(l));
-  const pills = LAM_LINEAS.map(l => `<button type="button" class="pill-btn ${activeLineas.includes(l) ? 'active' : ''}" onclick="toggleItem('laminacion','activeLineas','${l}')">${l}</button>`).join('');
-  const cards = !active.length
-    ? `<div class="card empty-hint">Selecciona arriba Laminación 1 a 5 para reportar.</div>`
-    : active.map(l => {
-      const v = values[l] || {};
-      const tipos = TIPOS_BMI.map(t => `<button type="button" class="tipo-btn ${(v.tipo || '') === t.v ? 'active' : ''}" onclick="setVal('laminacion','${l}','tipo','${t.v}',true)">${t.l}</button>`).join('');
-      return `<div class="card punto-card">
-        <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('laminacion','activeLineas','${l}')">Quitar</button></div>
-        <div class="field-group">
-          <label class="field-label">%H</label>
-          <div class="input-status"><input id="inp_laminacion_${l}_h" type="text" inputmode="decimal" placeholder="Ej. 11.09" value="${esc(v.h)}" oninput="setVal('laminacion','${l}','h',this.value)" />${statusPicker('laminacion', l, 'hSt', v.hSt || '')}</div>
-          <div class="outlier-box" id="warn_laminacion_${l}_h"></div>
-        </div>
-        <div class="field-group">
-          <div class="field-label"><span>COLOR *L / *b</span>${statusPicker('laminacion', l, 'cSt', v.cSt || '', 'compact')}</div>
-          <div class="dual-input">
-            <input id="inp_laminacion_${l}_l" type="text" inputmode="decimal" placeholder="*L" value="${esc(v.l)}" oninput="setVal('laminacion','${l}','l',this.value)" />
-            <span class="slash-sep">/</span>
-            <input id="inp_laminacion_${l}_b" type="text" inputmode="decimal" placeholder="*b" value="${esc(v.b)}" oninput="setVal('laminacion','${l}','b',this.value)" />
-          </div>
-          <div class="outlier-box" id="warn_laminacion_${l}_col"></div>
-        </div>
-        <div class="field-group">
-          <label class="field-label">VISCOSIDAD</label>
-          <div class="input-status"><input id="inp_laminacion_${l}_visc" type="text" inputmode="decimal" placeholder="Ej. 136.76" value="${esc(v.visc)}" oninput="setVal('laminacion','${l}','visc',this.value)" />${statusPicker('laminacion', l, 'vSt', v.vSt || '')}</div>
-          <div class="outlier-box" id="warn_laminacion_${l}_visc"></div>
-        </div>
-        <div class="field-group"><label class="field-label">Producto</label><div class="tipo-group">${tipos}</div></div>
-      </div>`;
-    }).join('');
-  return `<div class="card"><div class="section-title">Hora del reporte</div><div class="time-row"><input type="time" value="${esc(hora)}" oninput="setHoraVal('laminacion',this.value)" /><button type="button" class="btn-now" onclick="setHoraNow('laminacion')">Ahora</button></div></div>
-    <div class="card"><div class="section-title">Laminación a reportar (L1 - L5)</div><div class="pills-grid">${pills}</div></div>${cards}`;
-}
-
-/* --- 5. HOJUELA CERVECERA --- */
-function mallasSum(v) {
-  let s = 0, ok = false;
-  ['m35', 'm6', 'm80', 'fondo'].forEach(k => {
-    const n = Number((v[k] || '').trim().replace(',', '.'));
-    if ((v[k] || '').trim() !== '' && !isNaN(n)) { s += n; ok = true; }
-  });
-  return { ok, s };
-}
-function updateMallasBadge(l) {
-  const b = document.getElementById('sum_' + l);
-  if (!b) return;
-  const { ok, s } = mallasSum(state.hojuela.values[l] || {});
-  b.textContent = ok ? `Suma: ${s.toFixed(2)}%` : 'Suma: 0.00%';
-  b.classList.toggle('ok', ok && Math.abs(s - 100) <= 0.15);
-}
-
-function msgHojuela() {
-  const { activeLineas, values } = state.hojuela;
-  const blocks = [];
-  HOJUELA_LINEAS.forEach(l => {
-    if (!activeLineas.includes(l) || !values[l]) return;
-    const v = values[l];
-    const h = (v.h || '').trim(), g = (v.g || '').trim();
-    const m = [];
-    if ((v.m35 || '').trim()) m.push(`M#3.5: ${v.m35.trim()}${v.m35St || ''}`);
-    if ((v.m6 || '').trim()) m.push(`M#6:  ${v.m6.trim()}${v.m6St || ''}`);
-    if ((v.m80 || '').trim()) m.push(`M#80: ${v.m80.trim()}${v.m80St || ''}`);
-    if ((v.fondo || '').trim()) m.push(`Fondo: ${v.fondo.trim()}${v.fondoSt || ''}`);
-    if ((h || g) && m.length) blocks.push(`${l}.  ${h}/${g}${v.hgSt || ''}\n\n${m.join('\n')}`);
-    else if (h || g) blocks.push(`${l}.  ${h}/${g}${v.hgSt || ''}`);
-    else if (m.length) blocks.push(`${l}.\n\n${m.join('\n')}`);
-  });
-  const head = `*LABORATORIO CENTRAL* \n\n*HOJUELA CERVECERA*\n\n\n*%H/%G*`;
-  return blocks.length ? head + '\n \n' + blocks.join('\n\n') : head + '\n \n(Sin datos cargados)';
-}
-
-function renderHojuela() {
-  const { activeLineas, values } = state.hojuela;
-  const active = HOJUELA_LINEAS.filter(l => activeLineas.includes(l));
-  const pills = HOJUELA_LINEAS.map(l => `<button type="button" class="pill-btn ${activeLineas.includes(l) ? 'active' : ''}" onclick="toggleItem('hojuela','activeLineas','${l}')">Laminación ${l.slice(1)}</button>`).join('');
-  const mFields = [['m35', 'M#3.5'], ['m6', 'M#6'], ['m80', 'M#80'], ['fondo', 'Fondo']];
-  const cards = !active.length
-    ? `<div class="card empty-hint">Selecciona arriba Laminación 1 o Laminación 2.</div>`
-    : active.map(l => {
-      const v = values[l] || {};
-      const { ok, s } = mallasSum(v);
-      const mHtml = mFields.map(([k, lbl]) => `<div class="malla-item">
-        <div class="malla-top"><span>${lbl}</span>${statusPicker('hojuela', l, k + 'St', v[k + 'St'] || '', 'mini')}</div>
-        <input id="inp_hojuela_${l}_${k}" type="text" inputmode="decimal" placeholder="0.0" value="${esc(v[k])}" oninput="setVal('hojuela','${l}','${k}',this.value)" />
-      </div>`).join('');
-      return `<div class="card punto-card">
-        <div class="punto-header"><span class="punto-badge">Laminación ${l.slice(1)}</span><button type="button" class="btn-remove" onclick="removeItem('hojuela','activeLineas','${l}')">Quitar</button></div>
-        <div class="field-group">
-          <div class="field-label"><span>%H / %G</span>${statusPicker('hojuela', l, 'hgSt', v.hgSt || '', 'compact')}</div>
-          <div class="dual-input">
-            <input id="inp_hojuela_${l}_h" type="text" inputmode="decimal" placeholder="%H" value="${esc(v.h)}" oninput="setVal('hojuela','${l}','h',this.value)" />
-            <span class="slash-sep">/</span>
-            <input id="inp_hojuela_${l}_g" type="text" inputmode="decimal" placeholder="%G" value="${esc(v.g)}" oninput="setVal('hojuela','${l}','g',this.value)" />
-          </div>
-          <div class="outlier-box" id="warn_hojuela_${l}_hg"></div>
-        </div>
-        <div class="field-group">
-          <label class="field-label"><span>Granulometría (Mallas)</span><span class="sum-badge ${ok && Math.abs(s - 100) <= 0.15 ? 'ok' : ''}" id="sum_${l}">${ok ? `Suma: ${s.toFixed(2)}%` : 'Suma: 0.00%'}</span></label>
-          <div class="mallas-grid">${mHtml}</div>
-          <div class="outlier-box" id="warn_hojuela_${l}_mallas"></div>
-        </div>
-      </div>`;
-    }).join('');
-  return `<div class="card"><div class="section-title">Laminación a reportar (L1 - L2)</div><div class="pills-grid cols-2">${pills}</div></div>${cards}`;
-}
-
-/* --- 6. DETERMINACIÓN DE HIERRO --- */
-function msgHierro() {
-  const { activePuntos, values } = state.hierro;
-  const lines = [];
-  HIERRO_PUNTOS.forEach(p => {
-    if (!activePuntos.includes(p) || !values[p]) return;
-    const val = (values[p].val || '').trim();
-    if (val) lines.push(`${p}. ${val}${values[p].st || ''}`);
-  });
-  const head = `*LABORATORIO CENTRAL*\n\n\n *_Determinación de Hierro._*\n\nResultados:\n\n_Especificación: 40 - 80 ppm_\n\n*MOLIENDA*`;
-  return lines.length ? head + '\n\n' + lines.join('\n') : head + '\n\n(Sin datos cargados)';
-}
-
-function renderHierro() {
-  const { activePuntos, values } = state.hierro;
-  const active = HIERRO_PUNTOS.filter(p => activePuntos.includes(p));
-  const pills = HIERRO_PUNTOS.map(p => `<button type="button" class="pill-btn ${activePuntos.includes(p) ? 'active' : ''}" onclick="toggleItem('hierro','activePuntos','${p}')">${p}</button>`).join('');
-  const cards = !active.length
-    ? `<div class="card empty-hint">Selecciona arriba H1, H2 o H3 para cargar los resultados.</div>`
-    : active.map(p => {
-      const v = values[p] || {};
-      return `<div class="card punto-card">
-        <div class="punto-header"><span class="punto-badge">${p}</span><button type="button" class="btn-remove" onclick="removeItem('hierro','activePuntos','${p}')">Quitar</button></div>
-        <div class="field-group">
-          <label class="field-label">Resultado Hierro (40 - 80 ppm)</label>
-          <div class="input-status">
-            <input id="inp_hierro_${p}_val" type="text" inputmode="decimal" placeholder="Ej. 49.05" value="${esc(v.val)}" oninput="setVal('hierro','${p}','val',this.value)" />
-            ${statusPicker('hierro', p, 'st', v.st || '')}
-          </div>
-          <div class="outlier-box" id="warn_hierro_${p}_val"></div>
-        </div>
-      </div>`;
-    }).join('');
-  return `<div class="card"><div class="section-title">Humidificadores</div><div class="pills-grid cols-3">${pills}</div></div>${cards}`;
-}
-
-/* --- 7. EXTRACCIÓN-PRODUCCIÓN (Solo imagen) --- */
-function renderExtSection(title, listKey, chips, fields) {
-  const list = state.extraccion[listKey];
-  const cards = list.map((v, idx) => {
-    const head = list.length > 1
-      ? `<div class="sub-head"><span class="sub-title">Registro #${idx + 1}</span><button type="button" class="btn-remove" onclick="removeExtRow('${listKey}',${idx})">Quitar</button></div>`
-      : '';
-    let selectorHtml = '';
-    if (listKey === 'crList') {
-      const cur = v.origen || '';
-      const extBtns = CRU_EXTS.map(c => `<button type="button" class="chip-btn ${cur.includes(c) ? 'active' : ''}" onclick="toggleCrudoTag(${idx},'${c}')">${c}</button>`).join('');
-      const tqBtns = CRU_TQS.map(t => `<button type="button" class="chip-btn ${cur.includes(t) ? 'active' : ''}" onclick="toggleCrudoTag(${idx},'${t}')">${t}</button>`).join('');
-      selectorHtml = `<div class="mat-chips">${extBtns}${tqBtns}</div>`;
-    } else {
-      selectorHtml = `<div class="mat-chips">` + chips.map(c => `<button type="button" class="chip-btn ${(v.origen || '') === c ? 'active' : ''}" onclick="setExtVal('${listKey}',${idx},'origen','${c}',true)">${c}</button>`).join('') + `</div>`;
-    }
-    const inputsHtml = fields.map(([k, lbl, ph, st]) => `<div class="field-group"><label class="field-label">${lbl}</label><div class="input-status"><input id="inp_${listKey}_${idx}_${k}" type="text" inputmode="decimal" placeholder="${ph}" value="${esc(v[k])}" oninput="setExtVal('${listKey}',${idx},'${k}',this.value)" />${extStatusPicker(listKey, idx, st, v[st] || '')}</div></div>`).join('');
-    return `<div class="sub-box">${head}
-      <div class="field-group"><label class="field-label">Origen</label>${selectorHtml}<input type="text" placeholder="Escribe origen..." value="${esc(v.origen)}" oninput="setExtVal('${listKey}',${idx},'origen',this.value)" /></div>
-      ${inputsHtml}<div class="outlier-box" id="warn_${listKey}_${idx}"></div></div>`;
-  }).join('');
-  return `<div class="card punto-card"><div class="sec-head-row"><div class="section-title">${title}</div><button type="button" class="btn-plus" onclick="addExtRow('${listKey}')">+</button></div>${cards}</div>`;
-}
-
-function renderExtraccion() {
-  const ex = state.extraccion;
-  const turnoPills = TURNOS.map(t => `<button type="button" class="pill-btn ${ex.turno === t ? 'active' : ''}" onclick="setExtMeta('turno','${t}',true)">${t}</button>`).join('');
-  const obsChips = OBS_OPTS.map(o => `<button type="button" class="chip-btn ${ex.obs === o ? 'active' : ''}" onclick="setExtMeta('obs','${o}',true,true)">${o}</button>`).join('');
-  const headCard = `<div class="card"><div class="section-title">Turno y Observación</div>
-    <div class="field-group"><label class="field-label">Turno</label><div class="pills-grid cols-2">${turnoPills}</div></div>
-    <div class="field-group"><label class="field-label">Observación</label><div class="mat-chips">${obsChips}</div><input type="text" placeholder="Selecciona o escribe observación..." value="${esc(ex.obs)}" oninput="setExtMeta('obs',this.value)" /></div></div>`;
-
-  const s1 = renderExtSection('Material Extraíble', 'meList', ['SILO DIARIO'], [
-    ['h', 'Humedad (%) — De 7 a 10', 'Ej. 10.00', 'hSt'],
-    ['g', 'Grasa (%) — >= 9,00', 'Ej. 12.08', 'gSt'],
-    ['a', 'Acidez (%) — <= 7,00', 'Ej. 5.02', 'aSt']
-  ]);
-  const s2 = renderExtSection('Torta Integral', 'toList', ['EXT 300', 'EXT 200', 'EXT 200 (AJUSTE)'], [
-    ['h', 'Humedad (%) — De 9 a 12', 'Ej. 10.64', 'hSt'],
-    ['g', 'Grasa (%) — <= 0,8', 'Ej. 0.70', 'gSt']
-  ]);
-  const s3 = renderExtSection('Aceite Crudo Producción', 'crList', [], [
-    ['h', 'Humedad (%) — <= 1,0', 'Ej. 0.38', 'hSt'],
-    ['a', 'Acidez (%) — <= 6,50', 'Ej. 2.19', 'aSt'],
-    ['f', 'Finos (%) — <= 0,80', 'Ej. 0.33', 'fSt']
-  ]);
-  const imgCard = `<div class="card"><div class="section-title">Imagen para WhatsApp (Extracción-Producción)</div>
-    <div class="img-preview-wrap"><img id="extImgPreview" alt="Tabla Extracción" /></div>
-    <div class="img-actions"><button type="button" class="btn-img-dl" onclick="downloadExtraccionImage()">Descargar PNG</button><button type="button" class="btn-img-wa" onclick="shareExtraccionImage()">Enviar Imagen WA</button></div></div>`;
-  return headCard + s1 + s2 + s3 + imgCard;
-}
-
-/* --- 8. EXTRACCIÓN - DESPACHO (Solo imagen) --- */
-function renderDespacho() {
-  const dp = state.despacho;
-  const turnoPills = TURNOS.map(t => `<button type="button" class="pill-btn ${dp.turno === t ? 'active' : ''}" onclick="setDespMeta('turno','${t}',true)">${t}</button>`).join('');
-  const obsChips = DESP_OBS_OPTS.map(o => `<button type="button" class="chip-btn ${dp.obs === o ? 'active' : ''}" onclick="setDespMeta('obs','${o}',true,true)">${o}</button>`).join('');
-
-  const headCard = `<div class="card"><div class="section-title">Turno y Observación</div>
-    <div class="field-group"><label class="field-label">Turno</label><div class="pills-grid cols-2">${turnoPills}</div></div>
-    <div class="field-group"><label class="field-label">Observación</label><div class="mat-chips">${obsChips}</div><input type="text" placeholder="Selecciona o escribe observación..." value="${esc(dp.obs)}" oninput="setDespMeta('obs',this.value)" /></div></div>`;
-
-  const rowsHtml = dp.list.map((v, idx) => {
-    const head = dp.list.length > 1
-      ? `<div class="sub-head"><span class="sub-title">Registro #${idx + 1}</span><button type="button" class="btn-remove" onclick="removeDespRow(${idx})">Quitar</button></div>`
-      : '';
-    const origenOpts = DESP_ORIGENES.map(o => `<option value="${o}" ${v.origen === o ? 'selected' : ''}>${o}</option>`).join('');
-    return `<div class="sub-box">${head}
-      <div class="field-group">
-        <label class="field-label">Origen (validador T4 / T5 / T6)</label>
-        <select id="inp_desp_${idx}_origen" onchange="setDespVal(${idx},'origen',this.value)" style="width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;background:#fff;color:#111827;">${origenOpts}</select>
-      </div>
-      <div class="field-group">
-        <label class="field-label">Humedad (%) — &lt;= 1,0</label>
-        <input id="inp_desp_${idx}_h" type="text" inputmode="decimal" placeholder="Ej. 0,35" value="${esc(v.h)}" oninput="setDespVal(${idx},'h',this.value)" />
-      </div>
-      <div class="field-group">
-        <label class="field-label">Acidez (%) — &lt;= 6,50</label>
-        <input id="inp_desp_${idx}_a" type="text" inputmode="decimal" placeholder="Ej. 3,02" value="${esc(v.a)}" oninput="setDespVal(${idx},'a',this.value)" />
-      </div>
-      <div class="field-group">
-        <label class="field-label">Finos (%) — &lt;= 0,80</label>
-        <input id="inp_desp_${idx}_f" type="text" inputmode="decimal" placeholder="Ej. 0,35" value="${esc(v.f)}" oninput="setDespVal(${idx},'f',this.value)" />
-      </div>
-      <div class="outlier-box" id="warn_desp_${idx}"></div>
-    </div>`;
-  }).join('');
-
-  const dataCard = `<div class="card punto-card"><div class="sec-head-row"><div class="section-title">Aceite Crudo Despacho</div><button type="button" class="btn-plus" onclick="addDespRow()">+</button></div>${rowsHtml}</div>`;
-
-  const imgCard = `<div class="card"><div class="section-title">Imagen para WhatsApp (Extracción - Despacho)</div>
-    <div class="img-preview-wrap"><img id="despImgPreview" alt="Tabla Extracción - Despacho" /></div>
-    <div class="img-actions"><button type="button" class="btn-img-dl" onclick="downloadDespachoImage()">Descargar PNG</button><button type="button" class="btn-img-wa" onclick="shareDespachoImage()">Enviar Imagen WA</button></div></div>`;
-
-  return headCard + dataCard + imgCard;
-}
-
-/* --- GENERAL --- */
-function getMessage() {
-  if (state.activeTemplate === 'lab_central') return msgLabCentral();
-  if (state.activeTemplate === 'molienda') return msgMolienda();
-  if (state.activeTemplate === 'endospermo') return msgEndospermo();
-  if (state.activeTemplate === 'laminacion') return msgLaminacion();
-  if (state.activeTemplate === 'hojuela') return msgHojuela();
-  if (state.activeTemplate === 'hierro') return msgHierro();
-  return '';
-}
-
-function updatePreview() {
-  if (state.activeTemplate === 'extraccion') {
-    if (typeof renderExtraccionImage === 'function') renderExtraccionImage();
-    return;
-  }
-  if (state.activeTemplate === 'despacho') {
-    if (typeof renderDespachoImage === 'function') renderDespachoImage();
-    return;
-  }
-  const b = document.getElementById('previewBox');
-  if (b) b.textContent = getMessage();
-}
-
-function renderApp() {
-  document.querySelectorAll('.template-tab').forEach(btn => {
-    const act = btn.dataset.tpl === state.activeTemplate;
-    btn.classList.toggle('active', act);
-    if (act) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  });
-
-  const btnL = document.getElementById('btnBottomLeft');
-  const btnR = document.getElementById('btnBottomRight');
-  const isExt = state.activeTemplate === 'extraccion';
-  const isDesp = state.activeTemplate === 'despacho';
-  const isImgTpl = isExt || isDesp;
-  if (btnL) btnL.textContent = isImgTpl ? 'Descargar PNG' : 'Copiar';
-  if (btnR) btnR.textContent = isImgTpl ? 'Enviar Imagen WA' : 'Enviar WhatsApp';
-
-  let body = '';
-  if (state.activeTemplate === 'lab_central') body = renderLabCentral();
-  else if (state.activeTemplate === 'molienda') body = renderMolienda();
-  else if (state.activeTemplate === 'endospermo') body = renderEndospermo();
-  else if (state.activeTemplate === 'laminacion') body = renderLaminacion();
-  else if (state.activeTemplate === 'hojuela') body = renderHojuela();
-  else if (state.activeTemplate === 'hierro') body = renderHierro();
-  else if (state.activeTemplate === 'extraccion') body = renderExtraccion();
-  else body = renderDespacho();
-
-  const textCard = isImgTpl ? '' : `<div class="card"><div class="section-title">Vista previa WhatsApp</div><div class="preview-box" id="previewBox">${escHtml(getMessage())}</div></div>`;
-  document.getElementById('appContainer').innerHTML = body + textCard;
-  refreshAlerts();
-  if (isExt && typeof renderExtraccionImage === 'function') renderExtraccionImage();
-  if (isDesp && typeof renderDespachoImage === 'function') renderDespachoImage();
-}
-
-function clearCurrent() {
-  if (!confirm('¿Borrar los datos de esta plantilla?')) return;
-  const def = defaultState();
-  state[state.activeTemplate] = def[state.activeTemplate];
-  saveState(); renderApp();
-}
-
-function confirmOutliers() {
-  const out = collectOutliers();
-  if (!out.length) return true;
-  return confirm('⚠️ Se detectaron valores atípicos:\n\n' + out.join('\n') + '\n\n¿Deseas continuar de todas formas?');
-}
-
-function handleBottomLeft() {
-  if (state.activeTemplate === 'extraccion') { downloadExtraccionImage(); return; }
-  if (state.activeTemplate === 'despacho') { downloadDespachoImage(); return; }
-  if (!confirmOutliers()) return;
-  const t = getMessage();
-  if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => showToast('Mensaje copiado'));
-  else { const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); document.execCommand('copy'); document.body.removeChild(a); showToast('Mensaje copiado'); }
-}
-
-function handleBottomRight() {
-  if (state.activeTemplate === 'extraccion') { shareExtraccionImage(); return; }
-  if (state.activeTemplate === 'despacho') { shareDespachoImage(); return; }
-  if (!confirmOutliers()) return;
-  window.open('https://wa.me/?text=' + encodeURIComponent(getMessage()), '_blank');
-}
-
-function showToast(m) { const t = document.getElementById('toast'); t.textContent = m; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); }
-function escHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-function esc(s) { return String(s || '').replace(/"/g, '&quot;'); }
-
-if ('serviceWorker' in navigator) {
-  let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
-    refreshing = true;
-    window.location.reload();
-  });
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
-      reg.update();
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') reg.update();
-      });
-      setInterval(() => reg.update(), 30000);
-    }).catch(() => {});
-  });
-}
-renderApp();
+        
